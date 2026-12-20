@@ -27,7 +27,7 @@ public struct VirtualPadDiagnostics: Equatable, Sendable {
         self.controllerQueries = controllerQueries
         self.handlersAttached = handlersAttached
         self.handlerCalls = handlerCalls
-        self.events = events
+        self.events = events.count > Self.eventLimit ? Array(events.suffix(Self.eventLimit)) : events
     }
 
     /// Splits the newline-separated ring buffer of `dm_shell_vpad_events` into its last `limit` non-empty lines.

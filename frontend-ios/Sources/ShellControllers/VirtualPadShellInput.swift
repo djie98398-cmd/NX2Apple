@@ -50,12 +50,16 @@ public struct VirtualPadShellInput: Sendable {
         return now
     }
 
-    /// What changed for `slot`: the actions of the controls newly pressed and of those let go, each once.
+    /// What changed for `slot`: the actions of the controls newly pressed and of those let go, each once. Compared by
+    /// action, not by control: X and Plus both mean settings while both are held, so letting go of X alone is no
+    /// release, and L plus D-pad left let go of separately stays held until both are up.
     public mutating func changes(slot: Int, state: VirtualPadState) -> (pressed: [ShellInput.Action], released: [ShellInput.Action]) {
         let now = Self.currentActions(for: state)
         let before = held[slot] ?? [:]
-        let pressed = Self.unique(now.filter { before[$0.key] == nil }.sorted { $0.key < $1.key }.map(\.value))
-        let released = Self.unique(before.filter { now[$0.key] == nil }.sorted { $0.key < $1.key }.map(\.value))
+        let beforeActions = Self.sortedUnique(before)
+        let nowActions = Self.sortedUnique(now)
+        let pressed = nowActions.filter { !beforeActions.contains($0) }
+        let released = beforeActions.filter { !nowActions.contains($0) }
         held[slot] = now
         return (pressed, released)
     }
@@ -64,7 +68,7 @@ public struct VirtualPadShellInput: Sendable {
     /// receives their releases.
     public mutating func reset(slot: Int) -> [ShellInput.Action] {
         let before = held.removeValue(forKey: slot) ?? [:]
-        return Self.unique(before.sorted { $0.key < $1.key }.map(\.value))
+        return Self.sortedUnique(before)
     }
 
     /// Forgets every phone (input paused while a game launches) and returns the actions that were still held.
@@ -73,7 +77,7 @@ public struct VirtualPadShellInput: Sendable {
         held.removeAll()
         var actions: [ShellInput.Action] = []
         for slot in all.keys.sorted() {
-            actions.append(contentsOf: Self.unique((all[slot] ?? [:]).sorted { $0.key < $1.key }.map(\.value)))
+            actions.append(contentsOf: Self.sortedUnique(all[slot] ?? [:]))
         }
         return Self.unique(actions)
     }
@@ -87,7 +91,11 @@ public struct VirtualPadShellInput: Sendable {
 
     /// What is held on one slot, for tests.
     public func heldActions(slot: Int) -> [ShellInput.Action] {
-        Self.unique((held[slot] ?? [:]).sorted { $0.key < $1.key }.map(\.value))
+        Self.sortedUnique(held[slot] ?? [:])
+    }
+
+    private static func sortedUnique(_ controls: [String: ShellInput.Action]) -> [ShellInput.Action] {
+        unique(controls.sorted { $0.key < $1.key }.map(\.value))
     }
 
     private static func unique(_ actions: [ShellInput.Action]) -> [ShellInput.Action] {

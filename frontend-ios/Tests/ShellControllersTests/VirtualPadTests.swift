@@ -76,7 +76,9 @@ final class VirtualPadTests: XCTestCase {
 
     func testMergedMaskKeepsPlayerOneAndPhysicalSlots() {
         XCTAssertEqual(VirtualPadManager.mergedMask(virtualSlots: [], physicalCount: 0), 0b0000_0001)
-        XCTAssertEqual(VirtualPadManager.mergedMask(virtualSlots: [1], physicalCount: 0), 0b0000_0011)
+        XCTAssertEqual(VirtualPadManager.mergedMask(virtualSlots: [1], physicalCount: 0), 0b0000_0001,
+                       "player 1 is always in the mask, a phone on P1 adds nothing")
+        XCTAssertEqual(VirtualPadManager.mergedMask(virtualSlots: [1, 2], physicalCount: 0), 0b0000_0011)
         XCTAssertEqual(VirtualPadManager.mergedMask(virtualSlots: [8], physicalCount: 0), 0b1000_0001)
         XCTAssertEqual(VirtualPadManager.mergedMask(virtualSlots: [8], physicalCount: 2), 0b1000_0011)
         XCTAssertEqual(VirtualPadManager.mergedMask(virtualSlots: [8, 7], physicalCount: 9), 0xFF)
