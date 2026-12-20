@@ -47,10 +47,17 @@ final class VirtualPadTests: XCTestCase {
     }
 
     func testSlotAllocationAvoidsJoinedPhonesAndPhysicalSlots() {
+        // Slot numbers here are 1-based; physicalSlots is the 0-based player index set of physicalOccupiedSlots()
+        // (index 0 = slot 1), matching DmGamepad's pad_slots which hands physical pads the lowest slots first.
         XCTAssertEqual(VirtualPadManager.allocateSlot(takenVirtual: [], physicalSlots: []), 8, "highest slot first")
         XCTAssertEqual(VirtualPadManager.allocateSlot(takenVirtual: [8], physicalSlots: []), 7)
-        XCTAssertEqual(VirtualPadManager.allocateSlot(takenVirtual: [], physicalSlots: [7, 6]), 5, "physical pads from the top are skipped too")
-        XCTAssertEqual(VirtualPadManager.allocateSlot(takenVirtual: [8, 7], physicalSlots: [0, 1, 2, 3, 4, 5]), 6)
+        XCTAssertEqual(VirtualPadManager.allocateSlot(takenVirtual: [], physicalSlots: [7, 6]), 6,
+                       "physical indices 7 and 6 hold slots 8 and 7; the highest free slot is 6")
+        XCTAssertEqual(VirtualPadManager.allocateSlot(takenVirtual: [], physicalSlots: [0, 1]), 8,
+                       "physical indices 0 and 1 only take slots 1 and 2")
+        XCTAssertEqual(VirtualPadManager.allocateSlot(takenVirtual: [8, 7], physicalSlots: []), 6)
+        XCTAssertEqual(VirtualPadManager.allocateSlot(takenVirtual: [8, 7], physicalSlots: [0, 1, 2, 3, 4, 5]), nil,
+                       "physical slots 1-6 plus phones on 7 and 8 leave nothing free")
         XCTAssertNil(VirtualPadManager.allocateSlot(takenVirtual: [1, 2, 3, 4, 5, 6, 7, 8], physicalSlots: []))
     }
 
