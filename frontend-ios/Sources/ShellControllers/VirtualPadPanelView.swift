@@ -2,6 +2,9 @@ import CoreImage
 import CoreImage.CIFilterBuiltins
 import ShellUI
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// Texts of the phone gamepad panel. The strings live in ShellUI's catalog (`Localizable.xcstrings`, generated from
 /// frontend/l10n/*.json under `ios.ui.phoneGamepad*`), so every language of the shell has them.
@@ -13,6 +16,7 @@ private func vpText(_ key: String.LocalizationValue) -> String {
 /// page, PIN and lock controls, and the joined phones with their slot, live button lights and kick button.
 public struct VirtualPadPanelView: View {
     public let manager: VirtualPadManager
+    @State private var copied = false
     @Environment(\.dismiss) private var dismiss
 
     public init(manager: VirtualPadManager) {
@@ -51,6 +55,7 @@ public struct VirtualPadPanelView: View {
                 }
 
                 injectionSection
+                diagnosticsSection
             }
             .scrollContentBackground(.hidden)
             .background(ShellPalette.background)
@@ -228,6 +233,91 @@ public struct VirtualPadPanelView: View {
         case .proxy: return vpText("Compatibility proxy injection ready")
         case .unsupported: return vpText("Injection unavailable: the running framework does not export the pad hooks.")
         case .none: return vpText("Waiting for a game")
+        }
+    }
+
+    // MARK: Diagnostics
+
+    @ViewBuilder private var diagnosticsSection: some View {
+        Section {
+            LabeledContent(vpText("Injection mode")) {
+                Text(injectionModeText)
+                    .font(.footnote.monospaced())
+                    .foregroundStyle(injectionColor)
+                    .accessibilityIdentifier("virtualPad.diag.mode")
+            }
+            LabeledContent(vpText("Active virtual pads")) {
+                Text(verbatim: "\(manager.diagnostics.activeProxies) / \(manager.diagnostics.allocatedProxies)")
+                    .font(.footnote.monospacedDigit())
+                    .accessibilityIdentifier("virtualPad.diag.active")
+            }
+            LabeledContent(vpText("Controller list queries")) {
+                Text(verbatim: "\(manager.diagnostics.controllerQueries)")
+                    .font(.footnote.monospacedDigit())
+                    .accessibilityIdentifier("virtualPad.diag.queries")
+            }
+            LabeledContent(vpText("Handlers attached")) {
+                Text(verbatim: "\(manager.diagnostics.handlersAttached)")
+                    .font(.footnote.monospacedDigit())
+                    .accessibilityIdentifier("virtualPad.diag.handlers")
+            }
+            LabeledContent(vpText("valueChangedHandler calls")) {
+                Text(verbatim: "\(manager.diagnostics.handlerCalls)")
+                    .font(.footnote.monospacedDigit())
+                    .accessibilityIdentifier("virtualPad.diag.calls")
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(vpText("Recent events"))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                if manager.diagnostics.events.isEmpty {
+                    Text(vpText("No events yet"))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(manager.diagnostics.events.indices, id: \.self) { index in
+                        Text(manager.diagnostics.events[index])
+                            .font(.caption2.monospaced())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.55)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("virtualPad.diag.events")
+            Button {
+                copyDiagnostics()
+            } label: {
+                Label(copied ? vpText("Copied") : vpText("Copy diagnostics log"), systemImage: copied ? "checkmark" : "doc.on.doc")
+                    .font(.footnote.weight(.semibold))
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("virtualPad.copyDiag")
+        } header: {
+            Text(vpText("Live diagnostics"))
+        }
+    }
+
+    private var injectionModeText: String {
+        switch manager.injectionState {
+        case .none: return vpText("Waiting for a game")
+        case .ready: return vpText("Direct write")
+        case .proxy: return vpText("Compatibility proxy")
+        case .unsupported: return vpText("Unavailable")
+        }
+    }
+
+    private func copyDiagnostics() {
+        let text = VirtualPadDiagnostics.report(diagnostics: manager.diagnostics, injectionState: manager.injectionState)
+        #if canImport(UIKit)
+        UIPasteboard.general.string = text
+        #endif
+        copied = true
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.5))
+            copied = false
         }
     }
 }

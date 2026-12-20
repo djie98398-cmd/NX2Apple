@@ -660,10 +660,13 @@ const char *dm_shell_start_game(const char *const *keys, const char *const *valu
     } else {
         // Old framework builds hide both hooks (their exported_symbols.txt does not list them). The compatibility
         // proxy then publishes joined phones as virtual GCControllers, which DmGamepad.m reads like a real pad.
+        // The state is set before activation: the activate hook (VirtualPadManager) runs inside dm_shell_vpad_activate
+        // and publishes already-joined phones only while dm_shell_pad_state() already reports PROXY.
+        dm_shell_pad_unbind(DM_SHELL_PAD_PROXY);
         int proxy = dm_shell_vpad_activate();
+        if (!proxy) dm_shell_pad_unbind(DM_SHELL_PAD_UNSUPPORTED);
         fprintf(stderr, "boot: pad injection hooks missing (dm_pad_set_player=%s dm_pad_players=%s): compatibility GCController proxy %s\n",
                 pad_set_player ? "yes" : "no", pad_players ? "yes" : "no", proxy ? "ready" : "unavailable (failed to install)");
-        dm_shell_pad_unbind(proxy ? DM_SHELL_PAD_PROXY : DM_SHELL_PAD_UNSUPPORTED);
     }
     save_framework_data(info.dli_fbase, game_key, executable, exe_st.st_mtime);
     const char *why = start(argv, argc, info.dli_fbase);

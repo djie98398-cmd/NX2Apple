@@ -1,6 +1,7 @@
 import Foundation
 import GameController
 import Observation
+import ShellUI
 
 /// State of the running game framework's pad hooks, as ShellMain.m reports it (`dm_shell_pad_state`).
 public enum VirtualPadInjectionState: Int32, Sendable {
@@ -25,11 +26,41 @@ private func dm_shell_pad_set_player(_ slot: Int32, _ buttons: UInt64, _ lx: Int
 private func dm_shell_pad_set_players(_ mask: UInt32) -> Bool
 @_silgen_name("dm_shell_vpad_set")
 private func dm_shell_vpad_set(_ slot: Int32, _ connected: Int32, _ buttons: UInt64, _ lx: Int32, _ ly: Int32, _ rx: Int32, _ ry: Int32)
+@_silgen_name("dm_shell_vpad_diag")
+private func dm_shell_vpad_diag(_ active: UnsafeMutablePointer<Int32>?, _ allocated: UnsafeMutablePointer<Int32>?,
+                                _ queries: UnsafeMutablePointer<UInt64>?, _ handlers: UnsafeMutablePointer<Int32>?,
+                                _ calls: UnsafeMutablePointer<UInt64>?)
+@_silgen_name("dm_shell_vpad_events")
+private func dm_shell_vpad_events(_ buf: UnsafeMutablePointer<CChar>?, _ bufLen: Int32) -> Int32
+@_silgen_name("dm_shell_vpad_set_activate_hook")
+private func dm_shell_vpad_set_activate_hook(_ hook: (@convention(c) () -> Void)?)
+
+/// Called synchronously by dm_shell_vpad_activate() (VirtualGCControllerProxy.m) once the proxy is live, on the main
+/// thread inside dm_shell_start_game: publishes every already-joined phone without waiting for the 0.4 s tick.
+private func vpadActivateHook() {
+    if Thread.isMainThread {
+        MainActor.assumeIsolated { VirtualPadManager.shared.proxyDidActivate() }
+    } else {
+        Task { @MainActor in VirtualPadManager.shared.proxyDidActivate() }
+    }
+}
 #else
 private func dm_shell_pad_state() -> Int32 { VirtualPadInjectionState.none.rawValue }
 private func dm_shell_pad_set_player(_ slot: Int32, _ buttons: UInt64, _ lx: Int32, _ ly: Int32, _ rx: Int32, _ ry: Int32) -> Bool { false }
 private func dm_shell_pad_set_players(_ mask: UInt32) -> Bool { false }
 private func dm_shell_vpad_set(_ slot: Int32, _ connected: Int32, _ buttons: UInt64, _ lx: Int32, _ ly: Int32, _ rx: Int32, _ ry: Int32) {}
+private func dm_shell_vpad_diag(_ active: UnsafeMutablePointer<Int32>?, _ allocated: UnsafeMutablePointer<Int32>?,
+                                _ queries: UnsafeMutablePointer<UInt64>?, _ handlers: UnsafeMutablePointer<Int32>?,
+                                _ calls: UnsafeMutablePointer<UInt64>?) {
+    active?.pointee = 0
+    allocated?.pointee = 0
+    queries?.pointee = 0
+    handlers?.pointee = 0
+    calls?.pointee = 0
+}
+private func dm_shell_vpad_events(_ buf: UnsafeMutablePointer<CChar>?, _ bufLen: Int32) -> Int32 { 0 }
+private func dm_shell_vpad_set_activate_hook(_ hook: (@convention(c) () -> Void)?) {}
+private func vpadActivateHook() {}
 #endif
 
 /// What one published phone state looks like, so the compatibility rail is only written when it changed.
@@ -72,6 +103,8 @@ public final class VirtualPadManager {
     public private(set) var pin: String = VirtualPadManager.makePIN()
     public private(set) var lastError: String?
     public private(set) var injectionState: VirtualPadInjectionState = .none
+    /// Live counters and key events of the GCController compatibility proxy, refreshed every tick for the panel.
+    public private(set) var diagnostics = VirtualPadDiagnostics()
     /// Bumped by the monitor so views showing elapsed times re-render.
     public private(set) var tickCount = 0
     public var pinEnabled = false
@@ -80,12 +113,21 @@ public final class VirtualPadManager {
     public var isLocked = false
     public var httpPort: UInt16 = VirtualPadProtocol.defaultHTTPPort
     public var webSocketPort: UInt16 = VirtualPadProtocol.defaultWebSocketPort
+    /// Phone input turned into library actions while the library is in front: (action, device, released). The host
+    /// (ShellHostModel.startControllers) appends these to `ShellInputLog`; while a game launches or runs the manager is
+    /// paused through `setLibraryInputActive(false)` and nothing is emitted.
+    public var onLibraryInput: ((ShellInput.Action, InputDevice, Bool) -> Void)?
 
     @ObservationIgnored private var server: VirtualPadServer?
     @ObservationIgnored private var monitorTask: Task<Void, Never>?
     @ObservationIgnored private var slotConnections: [Int: UInt64] = [:]
     @ObservationIgnored private var connectionSlots: [UInt64: Int] = [:]
     @ObservationIgnored private var published: [Int: VirtualPadPublished] = [:]
+    /// True while the library may consume phone input (set by ShellHostModel from `!isBusyWithGame`).
+    @ObservationIgnored private var libraryInputActive = false
+    @ObservationIgnored private var shellInput = VirtualPadShellInput()
+    @ObservationIgnored private var libraryRepeatTask: Task<Void, Never>?
+    @ObservationIgnored private var libraryRepeating: (action: ShellInput.Action, slot: Int)?
 
     private init() {}
 
@@ -127,6 +169,10 @@ public final class VirtualPadManager {
         addresses = VirtualPadServer.lanIPv4Addresses()
         isRunning = true
         injectionState = VirtualPadInjectionState(rawValue: dm_shell_pad_state()) ?? .none
+        // Publish joined phones synchronously as soon as dm_shell_vpad_activate() turns the proxy on.
+        dm_shell_vpad_set_activate_hook(vpadActivateHook)
+        if injectionState == .proxy { publishJoinedPhonesToProxy() }
+        refreshDiagnostics()
         startMonitor()
     }
 
@@ -142,6 +188,8 @@ public final class VirtualPadManager {
         slotConnections.removeAll()
         connectionSlots.removeAll()
         published.removeAll()
+        stopLibraryRepeat()
+        shellInput = VirtualPadShellInput()
         _ = dm_shell_pad_set_players(1)
         server?.onEvent = nil
         server?.stop()
@@ -150,6 +198,99 @@ public final class VirtualPadManager {
         addresses = []
         lastError = nil
         injectionState = VirtualPadInjectionState(rawValue: dm_shell_pad_state()) ?? .none
+        refreshDiagnostics()
+    }
+
+    /// Called synchronously at the end of dm_shell_vpad_activate() (inside dm_shell_start_game): the proxy is live and
+    /// dm_shell_pad_state() already reads PROXY, so every joined phone is written into the proxy registry at once.
+    /// The connect notifications posted here happen before the framework's DmGamepad installs its observers, but the
+    /// proxies are in +[GCController controllers] for its first scan and the 0.5/1.5/3.0 s re-announce covers late
+    /// observers (VirtualGCControllerProxy.m vg_reannounce).
+    @MainActor public func proxyDidActivate() {
+        guard isRunning else { return }
+        injectionState = currentInjectionState
+        publishJoinedPhonesToProxy()
+        refreshDiagnostics()
+    }
+
+    /// Writes every joined phone into the compatibility proxy, replacing the dedup cache first so unchanged states are
+    /// still re-published after a game launches (the previous game's deactivate cleared the C side).
+    private func publishJoinedPhonesToProxy() {
+        guard currentInjectionState == .proxy else { return }
+        published.removeAll()
+        for client in clients {
+            let values = client.state.dmValues()
+            published[client.slot] = VirtualPadPublished(buttons: values.buttons, lx: values.lx, ly: values.ly, rx: values.rx, ry: values.ry)
+            dm_shell_vpad_set(Int32(client.slot - 1), 1, values.buttons, values.lx, values.ly, values.rx, values.ry)
+        }
+    }
+
+    // MARK: Library input (phone → ShellInput while no game runs)
+
+    /// Enables or pauses turning phone states into `ShellInput` actions. ShellHostModel keeps this at `!isBusyWithGame`:
+    /// on in the library, off while a game launches or runs. Turning it off forgets every held control, stops the
+    /// repeat task and emits the releases of what was still held (the host forwards releases even while busy, like the
+    /// physical adapter does).
+    public func setLibraryInputActive(_ active: Bool) {
+        guard libraryInputActive != active else { return }
+        libraryInputActive = active
+        if !active { clearLibraryInput(emitReleases: true) }
+    }
+
+    /// True while phone input is forwarded to the library.
+    public var isLibraryInputActive: Bool { libraryInputActive }
+
+    private var libraryDevice: InputDevice { .controller(.nintendo) }
+
+    private func clearLibraryInput(emitReleases: Bool) {
+        stopLibraryRepeat()
+        let released = shellInput.resetAll()
+        if emitReleases {
+            for action in released { onLibraryInput?(action, libraryDevice, true) }
+        }
+    }
+
+    /// Feeds one phone state into the library mapper: rising-edge presses and releases of buttons and directions, and
+    /// held directions (D-pad, left stick, L/R) auto-repeat after `RepeatTiming.delay` every `RepeatTiming.interval`.
+    /// Only while the library is in front: no game is running (`dm_shell_pad_state() == .none`) and the host allows it.
+    private func feedLibraryInput(slot: Int, state: VirtualPadState) {
+        guard libraryInputActive, currentInjectionState == .none else { return }
+        let (pressed, released) = shellInput.changes(slot: slot, state: state)
+        for action in released {
+            if libraryRepeating?.slot == slot, libraryRepeating?.action == action { stopLibraryRepeat() }
+            onLibraryInput?(action, libraryDevice, true)
+        }
+        for action in pressed {
+            onLibraryInput?(action, libraryDevice, false)
+            if VirtualPadShellInput.isDirection(action) { startLibraryRepeat(action, slot: slot) }
+        }
+    }
+
+    private func startLibraryRepeat(_ action: ShellInput.Action, slot: Int) {
+        stopLibraryRepeat()
+        libraryRepeating = (action: action, slot: slot)
+        libraryRepeatTask = Task { [weak self] in
+            guard let self else { return }
+            try? await Task.sleep(for: .seconds(RepeatTiming.delay))
+            while !Task.isCancelled {
+                guard self.libraryInputActive, self.currentInjectionState == .none else { return }
+                self.onLibraryInput?(action, .controller(.nintendo), false)
+                try? await Task.sleep(for: .seconds(RepeatTiming.interval))
+            }
+        }
+    }
+
+    private func stopLibraryRepeat() {
+        libraryRepeatTask?.cancel()
+        libraryRepeatTask = nil
+        libraryRepeating = nil
+    }
+
+    private func forgetLibrarySlot(_ slot: Int) {
+        if libraryRepeating?.slot == slot { stopLibraryRepeat() }
+        let released = shellInput.reset(slot: slot)
+        guard libraryInputActive else { return }
+        for action in released { onLibraryInput?(action, libraryDevice, true) }
     }
 
     /// Regenerates the 4-digit PIN. Phones already in the room stay; new joins need the new PIN.
@@ -195,6 +336,7 @@ public final class VirtualPadManager {
             clients[index].lastHeartbeat = now
             if let rttMs { clients[index].latencyMs = Self.smoothed(clients[index].latencyMs, rttMs) }
             push(slot: slot, state: state)
+            feedLibraryInput(slot: slot, state: state)
         case .ping(let id, let rttMs):
             guard let slot = connectionSlots[connection], let index = clients.firstIndex(where: { $0.slot == slot }) else {
                 server?.send(VirtualPadServerMessage.pong(id: id, slot: nil).jsonString(), to: connection)
@@ -232,6 +374,8 @@ public final class VirtualPadManager {
         connectionSlots[connection] = slot
         server.send(VirtualPadServerMessage.welcome(slot: slot, name: client.name, pinRequired: pinEnabled, locked: isLocked).jsonString(), to: connection)
         pushMask()
+        // Join while a game runs (proxy or direct rail): connect the slot right away instead of waiting for the next tick.
+        push(slot: slot, state: client.state)
     }
 
     private func dropConnection(_ connection: UInt64) {
@@ -244,6 +388,7 @@ public final class VirtualPadManager {
             connectionSlots.removeValue(forKey: connection)
         }
         clients.removeAll { $0.slot == slot }
+        forgetLibrarySlot(slot)
         release(slot: slot)
         pushMask()
     }
@@ -278,6 +423,7 @@ public final class VirtualPadManager {
             injectionState = state
             published.removeAll()
         }
+        refreshDiagnostics()
         guard !clients.isEmpty else { return }
         switch state {
         case .ready:
@@ -296,6 +442,24 @@ public final class VirtualPadManager {
 
     private var currentInjectionState: VirtualPadInjectionState {
         VirtualPadInjectionState(rawValue: dm_shell_pad_state()) ?? .none
+    }
+
+    /// Reads the compatibility proxy's counters and event ring (VirtualGCControllerProxy.m) into `diagnostics`.
+    private func refreshDiagnostics() {
+        var active: Int32 = 0, allocated: Int32 = 0, handlers: Int32 = 0
+        var queries: UInt64 = 0, calls: UInt64 = 0
+        dm_shell_vpad_diag(&active, &allocated, &queries, &handlers, &calls)
+        var text = ""
+        var length = dm_shell_vpad_events(nil, 0)
+        if length > 0 {
+            var buffer = [CChar](repeating: 0, count: Int(length) + 1)
+            length = dm_shell_vpad_events(&buffer, Int32(buffer.count))
+            text = String(cString: buffer)
+        }
+        let next = VirtualPadDiagnostics(activeProxies: Int(active), allocatedProxies: Int(allocated),
+                                         controllerQueries: queries, handlersAttached: Int(handlers),
+                                         handlerCalls: calls, events: VirtualPadDiagnostics.eventLines(from: text))
+        if next != diagnostics { diagnostics = next }
     }
 
     // MARK: Injection
@@ -326,11 +490,13 @@ public final class VirtualPadManager {
         }
     }
 
-    /// Zeroes and frees one slot on both rails (the inactive one is a no-op).
+    /// Zeroes and frees one slot on both rails (the inactive one is a no-op). The proxy is only told when the slot was
+    /// actually published, so freeing a slot in the library never allocates a dormant virtual controller.
     private func release(slot: Int) {
-        published.removeValue(forKey: slot)
+        let wasPublished = published.removeValue(forKey: slot) != nil
+        let inProxy = currentInjectionState == .proxy
         _ = dm_shell_pad_set_player(Int32(slot - 1), 0, 0, 0, 0, 0)
-        dm_shell_vpad_set(Int32(slot - 1), 0, 0, 0, 0, 0, 0)
+        if wasPublished || inProxy { dm_shell_vpad_set(Int32(slot - 1), 0, 0, 0, 0, 0, 0) }
     }
 
     /// The player mask handed to `dm_pad_players`: player 1, the joined phones and the physical controllers' slots.
@@ -340,10 +506,11 @@ public final class VirtualPadManager {
 
     // MARK: Pure rules (tested without Network or GameController)
 
-    /// Picks the highest free player slot (P8 down to P1) that neither a joined phone nor a physical controller holds.
-    /// DmGamepad's pad_slots gives physical controllers the lowest free slot first, so the two ends do not collide.
+    /// Picks the first free player slot from P1 up to P8 that neither a joined phone nor a physical controller holds.
+    /// Phones fill P1, P2, ... in order so a single phone is player 1 (P1 → P8); slots 0..<count are skipped because
+    /// pad_slots.h hands physical controllers the lowest free slot first (0 = P1).
     public nonisolated static func allocateSlot(takenVirtual: Set<Int>, physicalSlots: Set<Int>) -> Int? {
-        for index in stride(from: VirtualPadProtocol.maxSlots - 1, through: 0, by: -1) {
+        for index in 0..<VirtualPadProtocol.maxSlots {
             let slot = index + 1
             if takenVirtual.contains(slot) || physicalSlots.contains(index) { continue }
             return slot

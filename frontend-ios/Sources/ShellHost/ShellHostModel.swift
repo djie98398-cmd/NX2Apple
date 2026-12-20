@@ -425,6 +425,7 @@ public struct ShellHostConfig: Sendable {
 
     private func handleBusyStateChanged() {
         let busy = isBusyWithGame
+        VirtualPadManager.shared.setLibraryInputActive(!busy)
         directoryWatcher?.setPaused(busy)
         drainDeferredWorkIfIdle()
     }
@@ -1897,6 +1898,9 @@ public struct ShellHostConfig: Sendable {
     @MainActor
     func handleReturnToLibrary() {
         stoppingRunningGame = false
+        // The game is gone (dm_shell_return_to_library clears g_boot_ok before posting DMShellDidReturnToLibrary):
+        // phones drive the library again.
+        VirtualPadManager.shared.setLibraryInputActive(!isBusyWithGame)
         refreshSettingsAfterGameReturn()
         startBackupScan()
         startCheatsSummaryScan()
@@ -2470,6 +2474,9 @@ public struct ShellHostConfig: Sendable {
     // MARK: Controllers
 
     /// Starts reading GameController: the connected controllers become `controllers`, their buttons `input`.
+    /// Joined phones drive the same `input` log while the library is in front (GamepadAdapter itself ignores the
+    /// compatibility proxies, VirtualPadManager forwards them as `.controller(.nintendo)` actions); while a game
+    /// launches or runs the manager is paused and resumes when the library returns.
     public func startControllers() {
         adapter.onInput = { [weak self] action, device in
             guard let self, !self.launchingGame else { return }
@@ -2481,9 +2488,25 @@ public struct ShellHostConfig: Sendable {
             self?.controllers = connected.map(Self.info(for:))
         }
         adapter.start()
+        let phones = VirtualPadManager.shared
+        phones.onLibraryInput = { [weak self] action, device, released in
+            guard let self else { return }
+            if released {
+                self.input.append(action, device: device, released: true)
+                return
+            }
+            guard !self.isBusyWithGame else { return }
+            self.input.append(action, device: device)
+        }
+        phones.setLibraryInputActive(!isBusyWithGame)
     }
 
-    public func stopControllers() { adapter.stop() }
+    public func stopControllers() {
+        adapter.stop()
+        let phones = VirtualPadManager.shared
+        phones.onLibraryInput = nil
+        phones.setLibraryInputActive(false)
+    }
 
     /// True on iOS 27+ when a controller is connected and Home Button Override has not yet been deferred to the app.
     public var canOpenHomeButtonSettings: Bool {

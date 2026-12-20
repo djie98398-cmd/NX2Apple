@@ -46,3 +46,13 @@ void dm_shell_vpad_set(int slot, int connected, uint64_t buttons, int32_t lx, in
 void dm_shell_vpad_deactivate(void);
 // 1 when the object is one of our virtual GCControllers (so the shell does not count it as a physical Bluetooth pad).
 bool dm_shell_vpad_is_virtual(const void *object);
+// Runs the registered hook synchronously at the end of dm_shell_vpad_activate() (main thread, after +[GCController
+// controllers] is live): VirtualPadManager publishes every already-joined phone into the proxy registry right there.
+void dm_shell_vpad_set_activate_hook(void (*hook)(void));
+// Live counters of the compatibility proxy for the panel's diagnostics section: connected proxies, allocated proxies,
+// +[GCController controllers] queries by the running game, connected proxies with a valueChangedHandler, and the total
+// valueChangedHandler calls delivered. NULL pointers are ignored. Safe to call on any thread at any time.
+void dm_shell_vpad_diag(int *active, int *allocated, unsigned long long *queries, int *handlers, unsigned long long *calls);
+// Copies the newline-separated ring of the last 10 key events (oldest first) into buf (NUL-terminated) and returns
+// its full length (the events without a buffer still fit). Pass NULL / 0 to ask only for the length.
+int dm_shell_vpad_events(char *buf, int buf_len);
