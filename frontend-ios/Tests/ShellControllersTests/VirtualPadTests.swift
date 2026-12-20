@@ -68,4 +68,45 @@ final class VirtualPadTests: XCTestCase {
         XCTAssertEqual(VirtualPadManager.sanitized(name: String(repeating: "a", count: 40)).count, VirtualPadProtocol.nameMaxLength)
         XCTAssertEqual(VirtualPadManager.makePIN().count, 4)
     }
+
+    // MARK: Dual-rail injection (direct hooks vs GCController compatibility proxy)
+
+    func testInjectionStateRawValuesMatchShellEngineHeader() {
+        // ShellEngine.h: DM_SHELL_PAD_NONE 0, DM_SHELL_PAD_READY 1, DM_SHELL_PAD_UNSUPPORTED 2, DM_SHELL_PAD_PROXY 3.
+        XCTAssertEqual(VirtualPadInjectionState.none.rawValue, 0)
+        XCTAssertEqual(VirtualPadInjectionState.ready.rawValue, 1)
+        XCTAssertEqual(VirtualPadInjectionState.unsupported.rawValue, 2)
+        XCTAssertEqual(VirtualPadInjectionState.proxy.rawValue, 3)
+        XCTAssertEqual(VirtualPadInjectionState(rawValue: 3), .proxy, "dm_shell_pad_state() == 3 routes phones to the proxy")
+        XCTAssertNil(VirtualPadInjectionState(rawValue: 9))
+    }
+
+    func testQRCodeLinkCarriesPinOnlyWhenEnabledAndIncluded() {
+        let base = "http://192.168.1.20:8765/"
+        XCTAssertEqual(VirtualPadManager.qrLink(base: base, pinEnabled: true, includePin: true, pin: "0427"), base + "?pin=0427")
+        XCTAssertEqual(VirtualPadManager.qrLink(base: base, pinEnabled: true, includePin: false, pin: "0427"), base,
+                       "PIN hidden from the QR code")
+        XCTAssertEqual(VirtualPadManager.qrLink(base: base, pinEnabled: false, includePin: true, pin: "0427"), base,
+                       "no PIN required")
+        XCTAssertEqual(VirtualPadManager.qrLink(base: "", pinEnabled: true, includePin: true, pin: "0427"), "")
+        XCTAssertEqual(VirtualPadManager.qrLink(base: base + "?x=1", pinEnabled: true, includePin: true, pin: "0427"),
+                       base + "?x=1&pin=0427")
+        XCTAssertEqual(VirtualPadManager.qrLink(base: base, pinEnabled: true, includePin: true, pin: ""), base)
+    }
+
+    func testVirtualProxyMarkerSeparatesPhonesFromPhysicalControllers() {
+        XCTAssertEqual(VirtualPadManager.virtualProxyMarker, "dm_virtualPadProxy")
+        XCTAssertFalse(VirtualPadManager.isVirtualObject(NSObject()), "a real controller never answers the proxy marker")
+        XCTAssertTrue(VirtualPadManager.isVirtualObject(TaggedVirtualPad()), "the ObjC compatibility proxy answers the marker")
+        // The adapter and physicalControllerCount both route through isVirtualController(_: GCController), which
+        // forwards to the marker test; the selector name is the one VGVirtualController implements.
+    }
+}
+
+/// Stands in for VGVirtualController (VirtualGCControllerProxy.m): an object that answers the marker selector only.
+private final class TaggedVirtualPad: NSObject {
+    override func responds(to aSelector: Selector!) -> Bool {
+        if aSelector == NSSelectorFromString(VirtualPadManager.virtualProxyMarker) { return true }
+        return super.responds(to: aSelector)
+    }
 }

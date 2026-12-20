@@ -5,8 +5,13 @@ import Observation
 /// State of the running game framework's pad hooks, as ShellMain.m reports it (`dm_shell_pad_state`).
 public enum VirtualPadInjectionState: Int32, Sendable {
     case none = 0
+    /// dm_pad_set_player / dm_pad_players resolved on the running framework; direct writes reach hle_hid.c.
     case ready = 1
+    /// A game is running, its framework exports no pad hooks and the GCController compatibility proxy failed.
     case unsupported = 2
+    /// A game is running without exported hooks; joined phones are published as virtual GCControllers
+    /// (VirtualGCControllerProxy.m, ShellMain.m `dm_shell_vpad_*`).
+    case proxy = 3
 }
 
 #if os(iOS)
@@ -18,11 +23,20 @@ private func dm_shell_pad_state() -> Int32
 private func dm_shell_pad_set_player(_ slot: Int32, _ buttons: UInt64, _ lx: Int32, _ ly: Int32, _ rx: Int32, _ ry: Int32) -> Bool
 @_silgen_name("dm_shell_pad_set_players")
 private func dm_shell_pad_set_players(_ mask: UInt32) -> Bool
+@_silgen_name("dm_shell_vpad_set")
+private func dm_shell_vpad_set(_ slot: Int32, _ connected: Int32, _ buttons: UInt64, _ lx: Int32, _ ly: Int32, _ rx: Int32, _ ry: Int32)
 #else
 private func dm_shell_pad_state() -> Int32 { VirtualPadInjectionState.none.rawValue }
 private func dm_shell_pad_set_player(_ slot: Int32, _ buttons: UInt64, _ lx: Int32, _ ly: Int32, _ rx: Int32, _ ry: Int32) -> Bool { false }
 private func dm_shell_pad_set_players(_ mask: UInt32) -> Bool { false }
+private func dm_shell_vpad_set(_ slot: Int32, _ connected: Int32, _ buttons: UInt64, _ lx: Int32, _ ly: Int32, _ rx: Int32, _ ry: Int32) {}
 #endif
+
+/// What one published phone state looks like, so the compatibility rail is only written when it changed.
+private struct VirtualPadPublished: Equatable {
+    let buttons: UInt64
+    let lx: Int32, ly: Int32, rx: Int32, ry: Int32
+}
 
 /// The wireless phone gamepad backend of the shell: room settings (PIN, lock), the P1-P8 slot table, heartbeat
 /// supervision and the write path into the running game framework (`dm_pad_set_player` / `dm_pad_players` via
@@ -61,6 +75,8 @@ public final class VirtualPadManager {
     /// Bumped by the monitor so views showing elapsed times re-render.
     public private(set) var tickCount = 0
     public var pinEnabled = false
+    /// When on and `pinEnabled` is on, the QR code link carries `?pin=XXXX` so a phone joins in one step.
+    public var includePinInQR = true
     public var isLocked = false
     public var httpPort: UInt16 = VirtualPadProtocol.defaultHTTPPort
     public var webSocketPort: UInt16 = VirtualPadProtocol.defaultWebSocketPort
@@ -69,6 +85,7 @@ public final class VirtualPadManager {
     @ObservationIgnored private var monitorTask: Task<Void, Never>?
     @ObservationIgnored private var slotConnections: [Int: UInt64] = [:]
     @ObservationIgnored private var connectionSlots: [UInt64: Int] = [:]
+    @ObservationIgnored private var published: [Int: VirtualPadPublished] = [:]
 
     private init() {}
 
@@ -79,6 +96,11 @@ public final class VirtualPadManager {
     public var webSocketURL: URL? { primaryAddress.flatMap { URL(string: "ws://\($0):\(webSocketPort)/") } }
     public var httpURLString: String { httpURL?.absoluteString ?? "" }
     public var webSocketURLString: String { webSocketURL?.absoluteString ?? "" }
+    /// The page link phones open: the HTTP address, plus `?pin=XXXX` while a PIN is required and shown in the code.
+    public var qrURLString: String {
+        Self.qrLink(base: httpURLString, pinEnabled: pinEnabled, includePin: includePinInQR, pin: pin)
+    }
+    public var qrURL: URL? { URL(string: qrURLString) }
     public var otherAddresses: [String] { Array(addresses.dropFirst()) }
     /// Slots held by joined phones, player numbers 1...8.
     public var virtualSlots: [Int] { clients.map(\.slot).sorted() }
@@ -114,11 +136,12 @@ public final class VirtualPadManager {
         monitorTask = nil
         let joined = clients
         for client in joined {
-            _ = dm_shell_pad_set_player(Int32(client.slot - 1), 0, 0, 0, 0, 0)
+            release(slot: client.slot)
         }
         clients.removeAll()
         slotConnections.removeAll()
         connectionSlots.removeAll()
+        published.removeAll()
         _ = dm_shell_pad_set_players(1)
         server?.onEvent = nil
         server?.stop()
@@ -221,7 +244,7 @@ public final class VirtualPadManager {
             connectionSlots.removeValue(forKey: connection)
         }
         clients.removeAll { $0.slot == slot }
-        _ = dm_shell_pad_set_player(Int32(slot - 1), 0, 0, 0, 0, 0)
+        release(slot: slot)
         pushMask()
     }
 
@@ -250,28 +273,64 @@ public final class VirtualPadManager {
             }
             removeClient(slot: client.slot)
         }
-        let state = VirtualPadInjectionState(rawValue: dm_shell_pad_state()) ?? .none
-        if state != injectionState { injectionState = state }
-        guard state == .ready, !clients.isEmpty else { return }
-        // DmGamepad.m calls dm_pad_players(pad_slot_mask(&g_slots)) on every physical controller change, and
-        // dm_pad_players replaces the whole mask (hle_hid.c: g_players = mask | 1 | g_script_players). Re-assert the
-        // merged mask and rewrite every virtual pad's held state so a physical connect/disconnect never drops a phone.
-        pushMask()
-        for client in clients { push(slot: client.slot, state: client.state, assertMask: false) }
+        let state = currentInjectionState
+        if state != injectionState {
+            injectionState = state
+            published.removeAll()
+        }
+        guard !clients.isEmpty else { return }
+        switch state {
+        case .ready:
+            // DmGamepad.m calls dm_pad_players(pad_slot_mask(&g_slots)) on every physical controller change, and
+            // dm_pad_players replaces the whole mask (hle_hid.c: g_players = mask | 1 | g_script_players). Re-assert the
+            // merged mask and rewrite every virtual pad's held state so a physical connect/disconnect never drops a phone.
+            pushMask()
+            for client in clients { push(slot: client.slot, state: client.state, assertMask: false) }
+        case .proxy:
+            // A game launched after phones joined: publish each slot once; later changes go out from handle(_:from:).
+            for client in clients { push(slot: client.slot, state: client.state) }
+        case .none, .unsupported:
+            break
+        }
+    }
+
+    private var currentInjectionState: VirtualPadInjectionState {
+        VirtualPadInjectionState(rawValue: dm_shell_pad_state()) ?? .none
     }
 
     // MARK: Injection
 
     private func pushMask() {
-        guard dm_shell_pad_state() == VirtualPadInjectionState.ready.rawValue else { return }
+        guard currentInjectionState == .ready else { return }
         _ = dm_shell_pad_set_players(mergedMask())
     }
 
+    /// Writes one phone slot on whichever rail the running game uses: direct hooks (dm_pad_set_player /
+    /// dm_pad_players) when the framework exports them, else the GCController compatibility proxy. Phones can join,
+    /// move and leave while in the library, so `.none` simply drops the write; `.proxy` / `.ready` publish on the next
+    /// tick or immediately.
     private func push(slot: Int, state: VirtualPadState, assertMask: Bool = true) {
-        guard dm_shell_pad_state() == VirtualPadInjectionState.ready.rawValue else { return }
-        if assertMask { _ = dm_shell_pad_set_players(mergedMask()) }
+        let mode = currentInjectionState
         let values = state.dmValues()
-        _ = dm_shell_pad_set_player(Int32(slot - 1), values.buttons, values.lx, values.ly, values.rx, values.ry)
+        switch mode {
+        case .ready:
+            if assertMask { _ = dm_shell_pad_set_players(mergedMask()) }
+            _ = dm_shell_pad_set_player(Int32(slot - 1), values.buttons, values.lx, values.ly, values.rx, values.ry)
+        case .proxy:
+            let published = VirtualPadPublished(buttons: values.buttons, lx: values.lx, ly: values.ly, rx: values.rx, ry: values.ry)
+            guard self.published[slot] != published else { return }
+            self.published[slot] = published
+            dm_shell_vpad_set(Int32(slot - 1), 1, values.buttons, values.lx, values.ly, values.rx, values.ry)
+        case .none, .unsupported:
+            break
+        }
+    }
+
+    /// Zeroes and frees one slot on both rails (the inactive one is a no-op).
+    private func release(slot: Int) {
+        published.removeValue(forKey: slot)
+        _ = dm_shell_pad_set_player(Int32(slot - 1), 0, 0, 0, 0, 0)
+        dm_shell_vpad_set(Int32(slot - 1), 0, 0, 0, 0, 0, 0)
     }
 
     /// The player mask handed to `dm_pad_players`: player 1, the joined phones and the physical controllers' slots.
@@ -316,19 +375,41 @@ public final class VirtualPadManager {
         String(format: "%04d", Int.random(in: 0...9999))
     }
 
+    /// The link the QR code encodes: the page address plus `?pin=XXXX` only while a PIN is required and the
+    /// "Include PIN in QR code" switch is on. The H5 page reads `pin` from the query and joins in one step.
+    public nonisolated static func qrLink(base: String, pinEnabled: Bool, includePin: Bool, pin: String) -> String {
+        guard !base.isEmpty, pinEnabled, includePin, !pin.isEmpty else { return base }
+        return base + (base.contains("?") ? "&" : "?") + "pin=" + pin
+    }
+
     /// Exponential moving average so the latency readout does not jump with every ping.
     public nonisolated static func smoothed(_ previous: Double?, _ sample: Double) -> Double {
         guard let previous else { return sample }
         return previous * 0.7 + sample * 0.3
     }
 
-    /// Connected physical controllers as GameController lists them (the same pads DmGamepad.m listens to).
+    /// Connected physical controllers as GameController lists them (the same pads DmGamepad.m listens to), leaving
+    /// out the compatibility proxy's virtual GCControllers so phones never count as physical pads.
     public nonisolated static func physicalControllerCount() -> Int {
         var count = 0
-        for pad in GCController.controllers() where pad.extendedGamepad != nil || pad.microGamepad != nil {
+        for pad in GCController.controllers() where !isVirtualController(pad) && (pad.extendedGamepad != nil || pad.microGamepad != nil) {
             count += 1
         }
         return min(count, VirtualPadProtocol.maxSlots)
+    }
+
+    /// Selector the compatibility proxy's VGVirtualController answers (`VirtualGCControllerProxy.m`).
+    public nonisolated static let virtualProxyMarker = "dm_virtualPadProxy"
+
+    /// True for the virtual GCControllers of VirtualGCControllerProxy.m (they answer the `dm_virtualPadProxy` marker
+    /// selector). The shell's GamepadAdapter uses the same test so phones are only listed by this manager.
+    public nonisolated static func isVirtualController(_ pad: GCController) -> Bool {
+        isVirtualObject(pad)
+    }
+
+    /// The marker test itself, on any NSObject (GCController included), so the rule is testable without hardware.
+    public nonisolated static func isVirtualObject(_ object: NSObject) -> Bool {
+        object.responds(to: NSSelectorFromString(virtualProxyMarker))
     }
 
     /// Slots 0..<count, the lowest slots pad_slots hands to physical controllers.

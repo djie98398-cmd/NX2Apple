@@ -26,10 +26,21 @@ void dm_shell_request_stop_game(void);
 // phone slots through these thread-safe entry points. dm_shell_pad_state reports what is bound so the UI can say
 // whether a running framework exports the hooks at all.
 #define DM_SHELL_PAD_NONE 0            // no game running
-#define DM_SHELL_PAD_READY 1           // hooks resolved; set_player / set_players reach hle_hid.c
-#define DM_SHELL_PAD_UNSUPPORTED 2     // a game is running, but its framework does not export the pad hooks
+#define DM_SHELL_PAD_READY 1           // hooks resolved; set_player / set_players reach hle_hid.c (direct injection)
+#define DM_SHELL_PAD_UNSUPPORTED 2     // a game is running, its framework exports no pad hooks and the proxy failed
+#define DM_SHELL_PAD_PROXY 3           // a game is running, its framework exports no pad hooks; the GCController proxy is active
 int dm_shell_pad_state(void);
 // player 0..7 (player 1..8), buttons = DM_BTN_* mask (dm_input.h), sticks -32767..32767 (+Y up). False when no hook is bound.
 bool dm_shell_pad_set_player(int player, uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t ry);
 // bit p: player p + 1 has a controller (player 1 always counts; hle_hid.c dm_pad_players). False when no hook is bound.
 bool dm_shell_pad_set_players(uint32_t mask);
+
+// Compatibility rail (VirtualGCControllerProxy.m), used while dm_shell_pad_state() == DM_SHELL_PAD_PROXY: the phone
+// slots are published as virtual GCControllers so a game framework built without the exported dm_pad_* hooks still
+// receives them through DmGamepad.m. Same slot / button / stick conventions as dm_shell_pad_set_player.
+// connected=0 removes the slot (disconnect notification, pad zeroed and released).
+void dm_shell_vpad_set(int slot, int connected, uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t ry);
+// Removes every virtual controller (posting the disconnect notifications); called when a game returns to the library.
+void dm_shell_vpad_deactivate(void);
+// 1 when the object is one of our virtual GCControllers (so the shell does not count it as a physical Bluetooth pad).
+bool dm_shell_vpad_is_virtual(const void *object);

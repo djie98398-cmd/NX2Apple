@@ -69,7 +69,7 @@ public struct VirtualPadPanelView: View {
 
     @ViewBuilder private var addressSection: some View {
         Section {
-            if let url = manager.httpURL, let code = VirtualPadQR.image(for: url.absoluteString) {
+            if let url = manager.qrURL, let code = VirtualPadQR.image(for: url.absoluteString) {
                 HStack {
                     Spacer(minLength: 0)
                     Image(decorative: code, scale: 1)
@@ -84,7 +84,7 @@ public struct VirtualPadPanelView: View {
                 .listRowBackground(Color.clear)
             }
             LabeledContent("HTTP") {
-                Text(manager.httpURLString)
+                Text(manager.qrURLString)
                     .font(.footnote.monospaced())
                     .textSelection(.enabled)
                     .lineLimit(1)
@@ -143,6 +143,12 @@ public struct VirtualPadPanelView: View {
                     .buttonStyle(.bordered)
                     .accessibilityIdentifier("virtualPad.refreshPin")
                 }
+                Toggle(isOn: Binding(get: { manager.includePinInQR }, set: { manager.includePinInQR = $0 })) {
+                    Label(vpText("Include PIN in QR code"), systemImage: "qrcode")
+                }
+                .toggleStyle(.switch)
+                .tint(ShellPalette.cream)
+                .accessibilityIdentifier("virtualPad.pinInQR")
             }
         } header: {
             Text("PIN")
@@ -210,7 +216,7 @@ public struct VirtualPadPanelView: View {
 
     private var injectionColor: Color {
         switch manager.injectionState {
-        case .ready: return ShellPalette.ready
+        case .ready, .proxy: return ShellPalette.ready
         case .unsupported: return ShellPalette.attention
         case .none: return ShellPalette.muted
         }
@@ -218,7 +224,8 @@ public struct VirtualPadPanelView: View {
 
     private var injectionText: String {
         switch manager.injectionState {
-        case .ready: return vpText("Injection active")
+        case .ready: return vpText("Direct injection ready")
+        case .proxy: return vpText("Compatibility proxy injection ready")
         case .unsupported: return vpText("Injection unavailable: the running framework does not export the pad hooks.")
         case .none: return vpText("Waiting for a game")
         }

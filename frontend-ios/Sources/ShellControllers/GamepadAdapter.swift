@@ -32,7 +32,13 @@ public struct ConnectedController: Equatable, Sendable {
     }
     private func reportFirstSnapshot() {
         guard let onSnapshot else { return }
-        onSnapshot(GCController.controllers().first.map { Self.snapshot(of: $0.physicalInputProfile, name: Self.name(of: $0)) })
+        onSnapshot(GCController.controllers().first(where: { !Self.isVirtual($0) }).map { Self.snapshot(of: $0.physicalInputProfile, name: Self.name(of: $0)) })
+    }
+
+    /// The wireless phone gamepad's compatibility proxies (VirtualGCControllerProxy.m) masquerade as Switch Pro
+    /// Controllers so the engine reads them; the shell's own controller adapter ignores them.
+    private nonisolated static func isVirtual(_ controller: GCController) -> Bool {
+        VirtualPadManager.isVirtualController(controller)
     }
 
     private var mapper = PadMapper()
@@ -49,7 +55,9 @@ public struct ConnectedController: Equatable, Sendable {
         for name in [Notification.Name.GCControllerDidConnect, .GCControllerDidDisconnect] {
             observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
                 let disconnected = note.name == .GCControllerDidDisconnect
-                let gone = disconnected ? (note.object as? GCController) : nil
+                let changed = note.object as? GCController
+                if let changed, Self.isVirtual(changed) { return }
+                let gone = disconnected ? changed : nil
                 gone?.physicalInputProfile.valueDidChangeHandler = nil
                 let id = gone.map(Self.id(of:))
                 MainActor.assumeIsolated {
@@ -74,7 +82,7 @@ public struct ConnectedController: Equatable, Sendable {
     public func stop() {
         observers.forEach(NotificationCenter.default.removeObserver)
         observers.removeAll()
-        for pad in GCController.controllers() { pad.physicalInputProfile.valueDidChangeHandler = nil }
+        for pad in GCController.controllers() where !Self.isVirtual(pad) { pad.physicalInputProfile.valueDidChangeHandler = nil }
         stopRepeat()
         batteryTask?.cancel()
         batteryTask = nil
@@ -85,7 +93,7 @@ public struct ConnectedController: Equatable, Sendable {
     }
 
     private func attach() {
-        for pad in GCController.controllers() {
+        for pad in GCController.controllers() where !Self.isVirtual(pad) {
             let id = Self.id(of: pad)
             let family = ControllerFamily(productCategory: pad.productCategory)
             let name = Self.name(of: pad)
@@ -173,7 +181,7 @@ public struct ConnectedController: Equatable, Sendable {
     }
 
     private func publish() {
-        let pads = GCController.controllers()
+        let pads = GCController.controllers().filter { !Self.isVirtual($0) }
         onControllersChange(pads.enumerated().map { index, pad in
             let battery = pad.battery
             let category = pad.productCategory

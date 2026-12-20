@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: NX2Apple <engine@localhost>
+Date: Sun, 20 Dec 2026 21:40:47 +0800
+Subject: [PATCH] ios: export dm_pad_set_player and dm_pad_players from game
+ frameworks
+
+Upstream-Status: fork-only
+Reason: DmShell phone gamepad writes phone slots into the running game framework through dlsym(dm_pad_set_player, dm_pad_players)
+Issue: none
+
+---
+ dm/ios/tools/gen_objc_namespace.py | 10 +++++++++-
+ 1 file changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/dm/ios/tools/gen_objc_namespace.py b/dm/ios/tools/gen_objc_namespace.py
+index 0044eb0..10770c7 100644
+--- a/dm/ios/tools/gen_objc_namespace.py
++++ b/dm/ios/tools/gen_objc_namespace.py
+@@ -42,6 +42,14 @@ BASE_GLUE_SYMBOLS = (
+     'dm_glue_focus_event',
+ )
+ 
++# hle_hid.c entry points the shell resolves with dlsym on the dlopen()ed game framework for the wireless phone
++# gamepad (DmShell App, ShellMain.m + ShellEngine.h: dm_shell_pad_set_player / dm_shell_pad_set_players). They are
++# referenced only from the shell's own ShellMain.m, which the DmShellGame export list never scans, so list them here.
++PAD_INJECTION_SYMBOLS = (
++    'dm_pad_set_player',
++    'dm_pad_players',
++)
++
+ 
+ def strip_comments(source: str, *, strip_literals: bool = True) -> str:
+     """Strip C and Objective-C comments, optionally blanking string and char literal bodies."""
+@@ -258,7 +266,7 @@ def make_namespace_tag(
+ 
+ def collect_exported_symbols(dm_ios_dir: Path | None = None) -> list[str]:
+     """Return Mach-O symbols (with leading underscore) that DmShellGame must export for dlsym."""
+-    names: list[str] = list(BASE_GLUE_SYMBOLS)
++    names: list[str] = list(BASE_GLUE_SYMBOLS) + list(PAD_INJECTION_SYMBOLS)
+     if dm_ios_dir is not None:
+         bootstrap_h = dm_ios_dir / 'Sources' / 'FrameworkBootstrap.h'
+         if bootstrap_h.is_file():

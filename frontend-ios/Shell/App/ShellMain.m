@@ -159,7 +159,8 @@ static UIWindow *shell_key_window(void) {
 }
 
 static int is_physical_pad(GCController *c) {
-    return c && (c.extendedGamepad != nil || c.microGamepad != nil);
+    if (!c || dm_shell_vpad_is_virtual((__bridge const void *)c)) return 0;   // phone gamepad proxies are not Bluetooth pads
+    return c.extendedGamepad != nil || c.microGamepad != nil;
 }
 
 static int active_physical_pad_count(GCController *including, GCController *excluding) {
@@ -289,6 +290,7 @@ static void dc_arm_observers(void) {
     NSNotificationCenter *nc = NSNotificationCenter.defaultCenter;
     g_dc_conn_obs = [nc addObserverForName:GCControllerDidConnectNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
         if (!g_boot_ok) return;
+        if (dm_shell_vpad_is_virtual((__bridge const void *)n.object)) return;
         GCController *joined = [n.object isKindOfClass:GCController.class] ? (GCController *)n.object : nil;
         if (active_physical_pad_count(joined, nil) <= 0) return;
         g_had_pad = 1;
@@ -297,6 +299,7 @@ static void dc_arm_observers(void) {
     }];
     g_dc_disc_obs = [nc addObserverForName:GCControllerDidDisconnectNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
         if (!g_boot_ok || !g_dc_enabled || !g_had_pad || g_dc_paused) return;
+        if (dm_shell_vpad_is_virtual((__bridge const void *)n.object)) return;
         GCController *gone = [n.object isKindOfClass:GCController.class] ? (GCController *)n.object : nil;
         if (active_physical_pad_count(nil, gone) > 0) return;
         uint64_t gen = ++g_dc_gen;
@@ -425,6 +428,7 @@ void dm_shell_return_to_library(void) {
         g_present = NULL;
         g_boot_ok = 0;
         g_engine_level = 0;
+        dm_shell_vpad_deactivate();   // virtual GCControllers leave before the framework's data is restored
         dm_shell_pad_unbind(DM_SHELL_PAD_NONE);
         if (fbase) restore_framework_data(fbase);
         NSString *slog = [documents() stringByAppendingPathComponent:@"shell-log.txt"];
@@ -654,15 +658,19 @@ const char *dm_shell_start_game(const char *const *keys, const char *const *valu
     if (pad_set_player && pad_players) {
         fprintf(stderr, "boot: pad injection ready (dm_pad_set_player, dm_pad_players resolved)\n");
     } else {
-        fprintf(stderr, "boot: pad injection unsupported: framework exports dm_pad_set_player=%s dm_pad_players=%s\n",
-                pad_set_player ? "yes" : "no", pad_players ? "yes" : "no");
-        dm_shell_pad_unbind(DM_SHELL_PAD_UNSUPPORTED);
+        // Old framework builds hide both hooks (their exported_symbols.txt does not list them). The compatibility
+        // proxy then publishes joined phones as virtual GCControllers, which DmGamepad.m reads like a real pad.
+        int proxy = dm_shell_vpad_activate();
+        fprintf(stderr, "boot: pad injection hooks missing (dm_pad_set_player=%s dm_pad_players=%s): compatibility GCController proxy %s\n",
+                pad_set_player ? "yes" : "no", pad_players ? "yes" : "no", proxy ? "ready" : "unavailable (failed to install)");
+        dm_shell_pad_unbind(proxy ? DM_SHELL_PAD_PROXY : DM_SHELL_PAD_UNSUPPORTED);
     }
     save_framework_data(info.dli_fbase, game_key, executable, exe_st.st_mtime);
     const char *why = start(argv, argc, info.dli_fbase);
     if (why) {
         snprintf(err, sizeof err, "%s", why);
         fprintf(stderr, "[RED] boot: %s: %s\n", executable, err);
+        dm_shell_vpad_deactivate();
         dm_shell_pad_unbind(DM_SHELL_PAD_NONE);
         restore_framework_data(info.dli_fbase);
         return err;
