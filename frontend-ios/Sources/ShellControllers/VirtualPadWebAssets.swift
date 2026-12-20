@@ -7,7 +7,8 @@ import Foundation
 /// 1 s ping heartbeat with RTT, exponential reconnect, optional `?pin=XXXX` auto-join, vibration and a fullscreen /
 /// orientation-lock / wake-lock request. The wire format is VirtualPadProtocol's (VirtualPadProtocol.swift).
 public enum VirtualPadWebAssets {
-    public static let pageTemplate: String = #"""<!doctype html>
+    public static let pageTemplate: String = #"""
+<!doctype html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
