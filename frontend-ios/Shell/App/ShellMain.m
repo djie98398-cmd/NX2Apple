@@ -16,6 +16,7 @@
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <pthread.h>
 #include <mach/mach.h>
 #include <mach-o/fat.h>
 #include <mach-o/getsect.h>
@@ -77,6 +78,61 @@ static uint64_t g_dc_gen;
 static id g_dc_conn_obs;
 static id g_dc_disc_obs;
 static UIView *g_dc_overlay;
+
+// ---- Wireless virtual gamepad injection (VirtualPadManager, ShellControllers; ShellEngine.h) ----
+// dm_shell_start_game resolves these two hle_hid.c entry points on the framework handle it dlopens:
+//   void dm_pad_set_player(int p, uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t ry);  (dm_input.h)
+//   void dm_pad_players(uint32_t mask);
+// A DmShellGame framework only exports the symbols in Gen/framework/exported_symbols.txt, so both pointers stay NULL
+// when the framework was linked without them (dm_shell_pad_state() == DM_SHELL_PAD_UNSUPPORTED); the Swift manager then
+// still runs the room and the phone UI, and only the game write is skipped.
+typedef void (*dm_pad_set_player_fn)(int, uint64_t, int32_t, int32_t, int32_t, int32_t);
+typedef void (*dm_pad_players_fn)(uint32_t);
+static pthread_mutex_t g_pad_lock = PTHREAD_MUTEX_INITIALIZER;
+static dm_pad_set_player_fn g_pad_set_player;
+static dm_pad_players_fn g_pad_players;
+static int g_pad_state = DM_SHELL_PAD_NONE;
+
+static void dm_shell_pad_bind(dm_pad_set_player_fn set_player, dm_pad_players_fn set_players) {
+    pthread_mutex_lock(&g_pad_lock);
+    g_pad_set_player = set_player;
+    g_pad_players = set_players;
+    g_pad_state = (set_player && set_players) ? DM_SHELL_PAD_READY : (set_player || set_players) ? DM_SHELL_PAD_UNSUPPORTED : g_pad_state;
+    pthread_mutex_unlock(&g_pad_lock);
+}
+
+static void dm_shell_pad_unbind(int state) {
+    pthread_mutex_lock(&g_pad_lock);
+    g_pad_set_player = NULL;
+    g_pad_players = NULL;
+    g_pad_state = state;
+    pthread_mutex_unlock(&g_pad_lock);
+}
+
+int dm_shell_pad_state(void) {
+    pthread_mutex_lock(&g_pad_lock);
+    int state = g_pad_state;
+    pthread_mutex_unlock(&g_pad_lock);
+    return state;
+}
+
+bool dm_shell_pad_set_player(int player, uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t ry) {
+    pthread_mutex_lock(&g_pad_lock);
+    dm_pad_set_player_fn fn = g_pad_set_player;
+    bool ok = fn != NULL;
+    if (ok) fn(player, buttons, lx, ly, rx, ry);
+    pthread_mutex_unlock(&g_pad_lock);
+    return ok;
+}
+
+bool dm_shell_pad_set_players(uint32_t mask) {
+    pthread_mutex_lock(&g_pad_lock);
+    dm_pad_players_fn fn = g_pad_players;
+    bool ok = fn != NULL;
+    if (ok) fn(mask);
+    pthread_mutex_unlock(&g_pad_lock);
+    return ok;
+}
 
 static void shell_sync_focus(void) {
     if (!g_boot_ok || !g_focus) return;
@@ -369,6 +425,7 @@ void dm_shell_return_to_library(void) {
         g_present = NULL;
         g_boot_ok = 0;
         g_engine_level = 0;
+        dm_shell_pad_unbind(DM_SHELL_PAD_NONE);
         if (fbase) restore_framework_data(fbase);
         NSString *slog = [documents() stringByAppendingPathComponent:@"shell-log.txt"];
         fflush(stderr);
@@ -587,11 +644,26 @@ const char *dm_shell_start_game(const char *const *keys, const char *const *valu
         return err;
     }
     fprintf(stderr, "boot: game framework %s (handle %p, image base %p, glue v%d)\n", executable, h, info.dli_fbase, *ver);
+    // Wireless virtual gamepad hooks (ShellEngine.h): resolved on the handle just dlopen()ed. dm_pad_set_player and
+    // dm_pad_players live in hle_hid.c and are only visible to dlsym when the framework's exported_symbols.txt lists
+    // them (-Wl,-exported_symbols_list, project-framework.yml DmShellGame); otherwise both stay NULL and the adapter
+    // reports DM_SHELL_PAD_UNSUPPORTED instead of failing the launch.
+    dm_pad_set_player_fn pad_set_player = (dm_pad_set_player_fn)dlsym(h, "dm_pad_set_player");
+    dm_pad_players_fn pad_players = (dm_pad_players_fn)dlsym(h, "dm_pad_players");
+    dm_shell_pad_bind(pad_set_player, pad_players);
+    if (pad_set_player && pad_players) {
+        fprintf(stderr, "boot: pad injection ready (dm_pad_set_player, dm_pad_players resolved)\n");
+    } else {
+        fprintf(stderr, "boot: pad injection unsupported: framework exports dm_pad_set_player=%s dm_pad_players=%s\n",
+                pad_set_player ? "yes" : "no", pad_players ? "yes" : "no");
+        dm_shell_pad_unbind(DM_SHELL_PAD_UNSUPPORTED);
+    }
     save_framework_data(info.dli_fbase, game_key, executable, exe_st.st_mtime);
     const char *why = start(argv, argc, info.dli_fbase);
     if (why) {
         snprintf(err, sizeof err, "%s", why);
         fprintf(stderr, "[RED] boot: %s: %s\n", executable, err);
+        dm_shell_pad_unbind(DM_SHELL_PAD_NONE);
         restore_framework_data(info.dli_fbase);
         return err;
     }

@@ -1,5 +1,6 @@
-import SwiftUI
+import ShellControllers
 import ShellUI
+import SwiftUI
 
 /// `LibraryView` on a `ShellHostModel`: the real shell screen, plus the read-only log sheet and the notice alert. The
 /// launch arguments of the demo (initial selection and so on) are not part of it.
@@ -69,6 +70,9 @@ public struct ShellHostView: View {
                             onModalPresentedChange: { libraryModalPresented = $0 },
                             activityLog: model.activityLog,
                             initialActivityLogOpen: initialActivityLogOpen)
+                    .environment(\.shellVirtualPadPanel, {
+                        AnyView(VirtualPadPanelView(manager: VirtualPadManager.shared))
+                    })
                     .disabled(model.launchingGame)
                     .overlay {
                         if model.launchingGame {

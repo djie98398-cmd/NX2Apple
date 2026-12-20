@@ -1,6 +1,9 @@
 // Route C shell: the engine side of Play (ShellMain.m), called by ShellApp.swift's EngineGameLauncher. See ShellMain.m.
 #pragma once
 
+#include <stdbool.h>
+#include <stdint.h>
+
 #define DM_SHELL_GLUE_VERSION 1
 
 // Sets the log, the environment (keys[i]=values[i], overwriting) and the working folder, dlopens the game's framework, hands its mach
@@ -17,3 +20,16 @@ void dm_shell_present_game(void);
 const char *dm_shell_active_game_id(void);
 // Requests the running game framework to quit gracefully back to the library.
 void dm_shell_request_stop_game(void);
+
+// Wireless virtual gamepad (VirtualPadManager, ShellControllers): dm_shell_start_game resolves the running framework's
+// dm_pad_set_player and dm_pad_players with dlsym on its dlopen handle and binds them here; the Swift side writes the
+// phone slots through these thread-safe entry points. dm_shell_pad_state reports what is bound so the UI can say
+// whether a running framework exports the hooks at all.
+#define DM_SHELL_PAD_NONE 0            // no game running
+#define DM_SHELL_PAD_READY 1           // hooks resolved; set_player / set_players reach hle_hid.c
+#define DM_SHELL_PAD_UNSUPPORTED 2     // a game is running, but its framework does not export the pad hooks
+int dm_shell_pad_state(void);
+// player 0..7 (player 1..8), buttons = DM_BTN_* mask (dm_input.h), sticks -32767..32767 (+Y up). False when no hook is bound.
+bool dm_shell_pad_set_player(int player, uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t ry);
+// bit p: player p + 1 has a controller (player 1 always counts; hle_hid.c dm_pad_players). False when no hook is bound.
+bool dm_shell_pad_set_players(uint32_t mask);

@@ -32,7 +32,7 @@ def _chain_version(engine: Path) -> str:
     raise SystemExit('no DMSH_CHAIN in dm/gfx/nvn/dmsh_chain.h')
 
 
-def build_template(out_app: Path, engine: Path | None = None) -> Path:
+def build_template(out_app: Path, engine: Path | None = None, bundle_id: str = '') -> Path:
     engine = (engine or (REPO / 'engine')).resolve()
     pkg_dir = engine / 'frontend-ios'
     if not (pkg_dir / 'Package.swift').is_file():
@@ -77,11 +77,12 @@ def build_template(out_app: Path, engine: Path | None = None) -> Path:
         proj_lines = [ln for ln in tpl_lines if not ln.lstrip().startswith('# @FRAMEWORKS@')]
         (s / 'project.yml').write_text('\n'.join(proj_lines) + '\n', encoding='utf-8')
 
+        resolved_bundle_id = bundle_id.strip() or os.environ.get('DM_BUNDLE_ID', '').strip() or 'org.nxnative.shell'
         env = dict(
             os.environ,
             LC_ALL='C',
             DM_SHELL_PACKAGE=str(pkg_dir),
-            DM_BUNDLE_ID='org.nxnative.shell',
+            DM_BUNDLE_ID=resolved_bundle_id,
             DM_TEAM_ID='0000000000',
             DM_SHELL_NAME='NX2Apple',
             DM_APP_VERSION='1.0',
@@ -146,8 +147,10 @@ def main(argv: list[str] | None = None) -> int:
                     help='path to the synced engine checkout (default: <repo>/engine)')
     ap.add_argument('--out', type=Path, default=DEFAULT_OUT,
                     help='where to write DmShell.app (default: %(default)s)')
+    ap.add_argument('--bundle-id', default='',
+                    help='override CFBundleIdentifier (default: $DM_BUNDLE_ID or org.nxnative.shell)')
     args = ap.parse_args(argv)
-    out = build_template(args.out.resolve(), engine=args.engine)
+    out = build_template(args.out.resolve(), engine=args.engine, bundle_id=args.bundle_id)
     print(f'built DmShell.app template: {out}')
     return 0
 

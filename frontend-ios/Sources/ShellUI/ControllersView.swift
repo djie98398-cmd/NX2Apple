@@ -6,6 +6,7 @@ public struct ControllersView: View {
     @Environment(\.shellOpenKeyMapping) private var openKeyMapping
     @Environment(\.shellOpenButtonTest) private var openTest
     @Environment(\.shellNativeBars) private var nativeBars
+    @Environment(\.shellVirtualPadPanel) private var virtualPadPanel
     /// The ID the shell's own button mapping goes by where a game's ID would.
     public static let mappingID = "global-pad"
     public var padMap: PadMap
@@ -15,6 +16,7 @@ public struct ControllersView: View {
     @Environment(\.shellFocus) private var focus
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var revision = 0
+    @State private var virtualPadOpen = false
     public var controllers: [ControllerInfo]
     public var onBack: () -> Void
     public var canOpenHomeButtonSettings: Bool
@@ -66,6 +68,18 @@ public struct ControllersView: View {
                     }
                 }
                 .id("ctl.top")
+
+                if virtualPadPanel != nil {
+                    Section {
+                        Button { virtualPadOpen = true } label: {
+                            actionLabel(ShellStrings.text("Phone wireless gamepad"),
+                                        note: ShellStrings.text("Turn phones on the same Wi-Fi into extra controllers, players 1 to 8."),
+                                        symbol: "wifi.router")
+                        }
+                        .accessibilityIdentifier("virtualPad.open")
+                        .shellTarget("ctl.virtualPad") { virtualPadOpen = true }
+                    }
+                }
 
                 Section {
                     Toggle(isOn: Binding(get: { padMerge }, set: { onPadMergeChange($0) })) {
@@ -212,6 +226,9 @@ public struct ControllersView: View {
         .tint(ShellPalette.cream)
         .foregroundStyle(.primary).preferredColorScheme(.dark)
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in revision += 1 }
+        .sheet(isPresented: $virtualPadOpen) {
+            if let virtualPadPanel { virtualPadPanel() }
+        }
     }
 
     private func deadzoneLabel(_ option: String) -> String {
