@@ -1,0 +1,124 @@
+# Build the unsigned iOS shared shell (DmShell.app) and package it as an unsigned IPA artifact.
+#
+# Nothing here is released and no certificate, team or secret is needed: DmShell is compiled with
+# CODE_SIGNING_ALLOWED=NO (tools/build_shell_template.py), its executable is then ad-hoc signed with the
+# Increased Memory Limit entitlement, and the IPA carries Payload/DmShell.app for a sideload signer to re-sign.
+# The result is the empty shell (no game framework embedded): game frameworks are built per title from the
+# player's own NSP (build_ipa.sh DM_FRAMEWORK_ONLY) and embedded afterwards.
+#
+# workflow_dispatch only:
+#   runner     xcode-27 (default; the image the upstream CI uses for iOS shell builds), macos-26 or macos-latest
+#   bundle_id  optional CFBundleIdentifier override; empty keeps org.nxnative.shell
+name: Build iOS shell (unsigned IPA)
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Runner label
+        type: choice
+        default: xcode-27
+        options:
+          - xcode-27
+          - macos-26
+          - macos-latest
+      bundle_id:
+        description: Optional bundle identifier override (empty keeps org.nxnative.shell)
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-ios-shell-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    name: DmShell.app -> NX2Apple-Shell-Unsigned.ipa
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -d /Applications/Xcode_27.2.app/Contents/Developer ]; then
+            echo "DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer" >> "$GITHUB_ENV"
+          fi
+          xcodebuild -version
+          xcode-select -p
+
+      - name: Sync engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/engine.py -q sync
+          printf 'upstream ref: '; cat .upstream-ref
+
+      - name: Install xcodegen
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v xcodegen || brew install xcodegen
+          xcodegen --version
+
+      - name: Build DmShell.app (unsigned)
+        shell: bash
+        env:
+          BUNDLE_ID: ${{ inputs.bundle_id }}
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/shell_ipa"
+          rm -rf "$OUT"
+          mkdir -p "$OUT"
+          ARGS=(--out "$OUT/DmShell.app")
+          if [ -n "${BUNDLE_ID:-}" ]; then ARGS+=(--bundle-id "$BUNDLE_ID"); fi
+          python3 tools/build_shell_template.py "${ARGS[@]}"
+          test -x "$OUT/DmShell.app/DmShell"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$OUT/DmShell.app/Info.plist"
+          du -sh "$OUT/DmShell.app"
+
+      - name: Ad-hoc sign DmShell with Increased Memory Limit
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/shell_ipa"
+          APP="$OUT/DmShell.app"
+          ENT="$OUT/DmShell.entitlements"
+          printf '%s\n' \
+            '<?xml version="1.0" encoding="UTF-8"?>' \
+            '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
+            '<plist version="1.0"><dict><key>com.apple.developer.kernel.increased-memory-limit</key><true/></dict></plist>' > "$ENT"
+          /usr/bin/codesign --force --sign - --timestamp=none --entitlements "$ENT" "$APP/DmShell"
+          /usr/bin/codesign --verify --strict --verbose=2 "$APP/DmShell"
+          /usr/bin/codesign -d --entitlements "$OUT/entitlements-check.xml" "$APP/DmShell"
+          cat "$OUT/entitlements-check.xml"
+          grep -q 'com.apple.developer.kernel.increased-memory-limit' "$OUT/entitlements-check.xml"
+
+      - name: Package unsigned IPA and DmShell.app.zip
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/shell_ipa"
+          STAGE="$OUT/stage"
+          rm -rf "$STAGE"
+          mkdir -p "$STAGE/Payload"
+          /usr/bin/ditto "$OUT/DmShell.app" "$STAGE/Payload/DmShell.app"
+          (cd "$STAGE" && /usr/bin/ditto -c -k --norsrc --keepParent Payload "$OUT/NX2Apple-Shell-Unsigned.ipa")
+          (cd "$OUT" && /usr/bin/ditto -c -k --norsrc --keepParent DmShell.app "DmShell.app.zip")
+          ls -lh "$OUT/NX2Apple-Shell-Unsigned.ipa" "$OUT/DmShell.app.zip"
+          /usr/bin/unzip -l "$OUT/NX2Apple-Shell-Unsigned.ipa"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: NX2Apple-Shell-Unsigned
+          path: |
+            ${{ runner.temp }}/shell_ipa/NX2Apple-Shell-Unsigned.ipa
+            ${{ runner.temp }}/shell_ipa/DmShell.app.zip
+          if-no-files-found: error
