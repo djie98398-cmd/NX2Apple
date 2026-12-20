@@ -38,6 +38,8 @@ bool dm_shell_pad_set_players(uint32_t mask);
 // Compatibility rail (VirtualGCControllerProxy.m), used while dm_shell_pad_state() == DM_SHELL_PAD_PROXY: the phone
 // slots are published as virtual GCControllers so a game framework built without the exported dm_pad_* hooks still
 // receives them through DmGamepad.m. Same slot / button / stick conventions as dm_shell_pad_set_player.
+// Installs the +[GCController controllers] swizzle once and enables delivery; returns 1 when the proxy is in place.
+int dm_shell_vpad_activate(void);
 // connected=0 removes the slot (disconnect notification, pad zeroed and released).
 void dm_shell_vpad_set(int slot, int connected, uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t ry);
 // Removes every virtual controller (posting the disconnect notifications); called when a game returns to the library.
