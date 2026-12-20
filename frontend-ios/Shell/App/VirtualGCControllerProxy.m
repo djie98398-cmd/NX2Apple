@@ -208,7 +208,7 @@ static const int kVGMaxSlots = 8;
 - (BOOL)vgNotifyPending { return _vgNotifyPending; }
 
 - (void)vgZero {
-    [_vgGamepad vgApplyButtons:0 lx:0 ly:0 rx:0 ry:0];
+    [self vgApplyButtons:0 lx:0 ly:0 rx:0 ry:0];
 }
 
 - (void)vgApplyButtons:(uint64_t)b lx:(int32_t)lx ly:(int32_t)ly rx:(int32_t)rx ry:(int32_t)ry {
