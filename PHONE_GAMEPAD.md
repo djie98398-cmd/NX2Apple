@@ -24,11 +24,11 @@
 
 | Pro 默认横屏人体工学布局 | 拖动自定义按键位置（编辑模式） |
 | :---: | :---: |
-| ![Pro 默认布局](docs/phone-gamepad/pro_layout.png) | ![拖动编辑模式](docs/phone-gamepad/edit_mode.png) |
+| ![Pro 默认布局](frontend/screenshots/phone-gamepad/pro_layout.png) | ![拖动编辑模式](frontend/screenshots/phone-gamepad/edit_mode.png) |
 
 | 设置面板（含左摇杆跟随 / 键位互换 / 缩放） | 横握 Joy-Con 精简布局 |
 | :---: | :---: |
-| ![设置面板](docs/phone-gamepad/settings_drawer.png) | ![Joy-Con 布局](docs/phone-gamepad/joycon_layout.png) |
+| ![设置面板](frontend/screenshots/phone-gamepad/settings_drawer.png) | ![Joy-Con 布局](frontend/screenshots/phone-gamepad/joycon_layout.png) |
 
 ---
 
