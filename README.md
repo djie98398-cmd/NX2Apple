@@ -1,3 +1,7 @@
+> [!TIP]
+> **🎮 Wireless Phone Gamepad Fork (`feat/ios-phone-gamepad`)**: Turn any phone browser into a low-latency LAN Switch Pro / Joy-Con controller for iPad (P1–P8, zero-install offline H5, drag-to-reposition controls, dynamic left-stick follow, dual-rail injection).  
+> 👉 **[Full Documentation & Screenshots → PHONE_GAMEPAD.md](PHONE_GAMEPAD.md)**
+
 <div align="center">
 
 <picture>

@@ -1,3 +1,7 @@
+> [!TIP]
+> **🎮 iPad 局域网手机无线手柄扩展分支（`feat/ios-phone-gamepad`）**：手机浏览器扫码即连 iPad，支持 P1–P8 多人联机、纯离线单文件 H5、横屏人体工学布局、拖动自定义按键位置、王者荣耀式左摇杆动态跟随与双轨兼容注入。  
+> 👉 **[查看完整项目介绍与实测截图 → PHONE_GAMEPAD.md](PHONE_GAMEPAD.md)**
+
 <div align="center">
 
 <picture>
