@@ -53,7 +53,7 @@ button{font:inherit;color:inherit}
 .key{position:relative;appearance:none;-webkit-appearance:none;border:1px solid rgba(255,255,255,.10);background:linear-gradient(180deg,#2d323b 0%,#20242b 52%,#171a1f 100%);color:var(--ink);font-weight:700;display:flex;align-items:center;justify-content:center;padding:0;margin:0;touch-action:none;opacity:var(--op);transition:transform .045s ease,background .06s ease,box-shadow .06s ease,color .06s ease;outline:none;pointer-events:auto;z-index:2;box-shadow:inset 0 1px 0 rgba(255,255,255,.14),inset 0 -2px 3px rgba(0,0,0,.55),0 3px 6px rgba(0,0,0,.45)}
 .key.on{transform:translateY(1.5px) scale(.965);background:linear-gradient(180deg,#4b4130 0%,#2f2820 100%);color:#ffe6b0;border-color:rgba(255,220,150,.55);box-shadow:inset 0 0 12px rgba(255,214,150,.35),0 0 16px rgba(255,214,150,.22),0 1px 2px rgba(0,0,0,.5)}
 /* ---- top shoulder clusters ---- */
-.cluster{position:absolute;top:var(--top);display:flex;align-items:center;gap:clamp(4px,1vw,8px);z-index:6}
+.cluster{position:absolute;top:var(--top);display:flex;align-items:center;gap:clamp(4px,1vw,8px);z-index:6;transform:translate(var(--ox,0px),var(--oy,0px))}
 .cluster.left{left:var(--edge)}
 .cluster.right{right:var(--edgeR)}
 .sh{width:var(--shW);height:var(--shH);font-size:clamp(11px,2.9vmin,16px);font-weight:800;letter-spacing:.5px}
@@ -72,7 +72,7 @@ button{font:inherit;color:inherit}
 .cap{flex:none;height:calc(var(--capH) - 10px);padding:0 clamp(7px,1.7vmin,11px);border-radius:999px;border:1px solid rgba(255,255,255,.10);background:linear-gradient(180deg,rgba(255,255,255,.09),rgba(255,255,255,.02));color:var(--ink);font-size:clamp(10px,2.5vmin,12px);font-weight:700;line-height:1;white-space:nowrap;touch-action:manipulation}
 .cap.on{background:linear-gradient(180deg,#ffe4a6,#e8bd6c);color:#1a1408;border-color:rgba(255,235,190,.85);box-shadow:0 0 12px rgba(255,217,138,.28)}
 /* ---- status slot below the − / + inset ---- */
-.center-slot{position:absolute;left:50%;top:calc(var(--top) + var(--capH) + var(--insetH) + 14px);transform:translateX(-50%);z-index:7;display:flex;flex-direction:column;align-items:center;gap:6px;max-width:92vw;pointer-events:none}
+.center-slot{position:absolute;left:50%;top:calc(var(--top) + var(--capH) + var(--insetH) + clamp(18px,4vmin,26px));transform:translateX(-50%);z-index:7;display:flex;flex-direction:column;align-items:center;gap:6px;max-width:92vw;pointer-events:none}
 .conn{font-size:clamp(10px,2.4vmin,12px);font-weight:600;padding:2px 10px;border-radius:999px;background:rgba(18,20,24,.78);border:1px solid rgba(255,255,255,.08);color:var(--muted);white-space:nowrap}
 .conn.ok{display:none}
 .conn.warn{color:var(--warn)}
@@ -80,14 +80,17 @@ button{font:inherit;color:inherit}
 .banner{background:rgba(96,36,36,.92);border:1px solid rgba(255,107,107,.55);color:#ffe3e3;padding:6px 14px;border-radius:999px;font-size:clamp(10px,2.4vmin,12px);font-weight:600;text-align:center;box-shadow:0 8px 22px rgba(0,0,0,.45);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
 .banner.warn{background:rgba(92,70,14,.92);border-color:rgba(255,212,59,.5);color:#fff3bf}
 /* ---- centre − / + inset ---- */
-.inset{position:absolute;top:calc(var(--top) + var(--capH) + 6px);left:50%;transform:translateX(-50%);z-index:5;display:flex;align-items:center;gap:clamp(14px,3.4vmin,26px);height:var(--insetH);padding:0 clamp(16px,4.4vmin,34px);border-radius:14px;
-  background:linear-gradient(180deg,rgba(9,10,13,.62),rgba(24,27,33,.34));border:1px solid rgba(255,255,255,.05);
-  box-shadow:inset 0 2px 4px rgba(0,0,0,.7),inset 0 -1px 0 rgba(255,255,255,.06),0 1px 0 rgba(255,255,255,.04)}
-.sys{width:calc(clamp(40px,10.6vmin,64px) * var(--ks));height:calc(var(--insetH) - 10px);border-radius:999px;font-size:clamp(14px,3.6vmin,20px);font-weight:700;line-height:1;padding:0 0 2px}
+.inset{position:absolute;top:calc(var(--top) + var(--capH) + clamp(10px,2.6vmin,16px));left:50%;transform:translate(calc(-50% + var(--ox,0px)),var(--oy,0px));z-index:5;display:flex;align-items:center;gap:clamp(22px,5.4vmin,44px);height:var(--insetH);padding:0 clamp(18px,4.6vmin,36px);border-radius:16px;
+  background:linear-gradient(180deg,rgba(10,12,15,.72),rgba(26,30,37,.46));border:1px solid rgba(255,255,255,.08);
+  box-shadow:inset 0 2px 5px rgba(0,0,0,.76),inset 0 -1px 0 rgba(255,255,255,.08),0 4px 12px rgba(0,0,0,.35)}
+.sys{width:calc(clamp(42px,11vmin,66px) * var(--ks));height:calc(var(--insetH) - 10px);border-radius:999px;font-size:clamp(14px,3.6vmin,20px);font-weight:700;line-height:1;padding:0 0 2px}
 /* ---- sticks ---- */
+.stick-pad{position:absolute;left:0;top:calc(var(--top) + var(--shH) + 8px);width:44%;bottom:0;z-index:2;touch-action:none}
+#stage:not(.stick-follow) .stick-pad,#stage.editing .stick-pad{pointer-events:none}
 .stick-zone{position:absolute;width:var(--S);height:var(--S);border-radius:50%;touch-action:none;z-index:3}
-#stickL{left:calc(var(--edge) + 1.5vw);top:46%;transform:translateY(-50%)}
-#stickR{right:calc(var(--edgeR) + 1.5vw + var(--F) * .92 + var(--gap));bottom:var(--bot)}
+#stickL{left:calc(var(--edge) + clamp(12px,2.4vw,30px));top:55%;transform:translate(calc(var(--ox,0px) + var(--fx,0px)),calc(-50% + var(--oy,0px) + var(--fy,0px)))}
+#stickL:not(.on):not(.dragging){transition:transform .12s cubic-bezier(.22,1,.36,1)}
+#stickR{left:calc(68.5% - var(--S) * .5);bottom:calc(var(--bot) + clamp(10px,3.2vmin,22px));transform:translate(var(--ox,0px),var(--oy,0px))}
 .stick-ring{position:absolute;inset:0;border-radius:50%;padding:clamp(3px,.9vmin,5px);background:conic-gradient(from 205deg,#7d776a 0deg,#dcd5c4 52deg,#c8c1b2 110deg,#857f72 170deg,#e6dfce 236deg,#b9b2a3 300deg,#8a8476 360deg);
   box-shadow:0 10px 22px rgba(0,0,0,.55),inset 0 1px 1px rgba(255,255,255,.38),inset 0 -2px 3px rgba(0,0,0,.45)}
 .stick-well{width:100%;height:100%;border-radius:50%;position:relative;background:radial-gradient(circle at 50% 38%,#272c34 0%,#15181c 62%,#0c0e11 100%);box-shadow:inset 0 3px 8px rgba(0,0,0,.82),inset 0 -1px 0 rgba(255,255,255,.06)}
@@ -98,7 +101,7 @@ button{font:inherit;color:inherit}
 .stick-knob::after{content:"";position:absolute;inset:26%;border-radius:50%;background:radial-gradient(circle at 42% 36%,rgba(255,255,255,.16),rgba(255,255,255,0) 70%)}
 .stick-zone.on .stick-ring{box-shadow:0 0 0 1px rgba(232,224,206,.55),0 0 22px rgba(200,193,178,.28),0 10px 22px rgba(0,0,0,.55),inset 0 1px 1px rgba(255,255,255,.42)}
 /* ---- one-piece D-pad ---- */
-.dpad{position:absolute;left:calc(var(--edge) + 1.5vw + var(--S) + var(--gap));bottom:var(--bot);width:var(--D);height:var(--D);z-index:4;touch-action:none}
+.dpad{position:absolute;left:calc(31% - var(--D) * .5);bottom:calc(var(--bot) + clamp(10px,3.2vmin,22px));width:var(--D);height:var(--D);z-index:4;touch-action:none;transform:translate(var(--ox,0px),var(--oy,0px))}
 .dpad-shape{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;filter:drop-shadow(0 4px 5px rgba(0,0,0,.55)) drop-shadow(0 -1px 0 rgba(255,255,255,.07))}
 .dpad-shape rect{fill:#23272e;stroke:rgba(255,255,255,.09);stroke-width:1;vector-effect:non-scaling-stroke}
 .dpad-hub{position:absolute;left:50%;top:50%;width:22%;height:22%;margin:-11% 0 0 -11%;border-radius:50%;background:radial-gradient(circle at 50% 40%,#2c3139,#15181c);box-shadow:inset 0 1px 1px rgba(255,255,255,.10),0 1px 2px rgba(0,0,0,.5);pointer-events:none}
@@ -106,7 +109,7 @@ button{font:inherit;color:inherit}
 .dpad .d.on{transform:none;background:radial-gradient(circle at 50% 50%,rgba(255,216,150,.26),rgba(255,216,150,0) 70%);color:#ffe6b0;box-shadow:none;text-shadow:0 0 10px rgba(255,214,150,.6)}
 .dpad .up{left:33%;top:0}.dpad .down{left:33%;bottom:0}.dpad .left{left:0;top:33%}.dpad .right{right:0;top:33%}
 /* ---- ABXY diamond ---- */
-.faces{position:absolute;right:calc(var(--edgeR) + 1.5vw);top:46%;transform:translateY(-50%);width:var(--F);height:var(--F);z-index:4}
+.faces{position:absolute;right:calc(var(--edgeR) + clamp(12px,2.4vw,30px));top:55%;transform:translate(var(--ox,0px),calc(-50% + var(--oy,0px)));width:var(--F);height:var(--F);z-index:4}
 .face{position:absolute;width:38%;height:38%;border-radius:50%;font-size:calc(var(--F) * .2);font-weight:800;letter-spacing:0;color:#f1ecdf;text-shadow:0 1px 0 rgba(0,0,0,.85),0 -1px 0 rgba(255,255,255,.10);
   background:radial-gradient(circle at 50% 26%,#3d434c 0%,#272b32 55%,#171a1e 100%);border:1px solid rgba(255,255,255,.12);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.26),inset 0 -3px 5px rgba(0,0,0,.6),0 4px 8px rgba(0,0,0,.5)}
@@ -120,9 +123,18 @@ button{font:inherit;color:inherit}
 [data-labels="positions"] .face.on{background:var(--pc);color:#111;border-color:#fff}
 /* ---- horizontal Joy-Con grip ---- */
 #stage[data-layout="joycon"] .dpad,#stage[data-layout="joycon"] #stickR,#stage[data-layout="joycon"] .zl,#stage[data-layout="joycon"] .zr,#stage[data-layout="joycon"] .sh.mini{display:none}
-#stage[data-layout="joycon"] #stickL{top:auto;bottom:var(--bot);transform:none;left:calc(var(--edge) + 2vw);width:calc(var(--S) * 1.32);height:calc(var(--S) * 1.32)}
-#stage[data-layout="joycon"] .faces{right:calc(var(--edgeR) + 2vw);width:calc(var(--F) * 1.2);height:calc(var(--F) * 1.2)}
+#stage[data-layout="joycon"] #stickL{top:57%;bottom:auto;left:calc(var(--edge) + clamp(18px,4vw,46px));transform:translate(calc(var(--ox,0px) + var(--fx,0px)),calc(-50% + var(--oy,0px) + var(--fy,0px)));width:calc(var(--S) * 1.28);height:calc(var(--S) * 1.28)}
+#stage[data-layout="joycon"] .faces{top:57%;right:calc(var(--edgeR) + clamp(18px,4vw,46px));transform:translate(var(--ox,0px),calc(-50% + var(--oy,0px)));width:calc(var(--F) * 1.18);height:calc(var(--F) * 1.18)}
 #stage[data-layout="joycon"] .face{font-size:calc(var(--F) * .24)}
+/* ---- drag-to-edit position mode ---- */
+#editBar{position:absolute;top:var(--top);left:50%;transform:translateX(-50%);z-index:25;display:flex;align-items:center;gap:clamp(6px,1.5vmin,10px);height:var(--capH);padding:0 clamp(8px,1.8vmin,14px);border-radius:999px;white-space:nowrap;
+  background:linear-gradient(180deg,rgba(62,52,32,.95),rgba(32,27,18,.96));border:1px solid rgba(255,217,138,.55);
+  box-shadow:0 8px 24px rgba(0,0,0,.55),0 0 18px rgba(255,217,138,.18);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+#editBar .edit-tip{font-size:clamp(10px,2.5vmin,12.5px);font-weight:700;color:#ffe6b0;letter-spacing:.2px}
+#stage.editing #capsule{opacity:0;pointer-events:none}
+#stage.editing [data-drag]{outline:2px dashed rgba(255,217,138,.78);outline-offset:4px;cursor:grab;box-shadow:0 0 0 4px rgba(255,217,138,.10)}
+#stage.editing [data-drag].dragging{outline:2px solid #ffe6b0;cursor:grabbing;z-index:20;box-shadow:0 0 0 6px rgba(255,217,138,.22),0 12px 28px rgba(0,0,0,.55)}
+#stage.editing [data-drag] *{pointer-events:none}
 /* ---- settings drawer ---- */
 .drawer{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(6,7,9,.62);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);touch-action:auto}
 .drawer-card{width:min(380px,94vw);max-height:calc(100dvh - 24px);overflow:auto;border-radius:22px;padding:14px 16px 16px;display:flex;flex-direction:column;gap:11px;touch-action:auto;
@@ -168,8 +180,6 @@ button{font:inherit;color:inherit}
   <g fill="none" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke">
     <path d="M40 58 Q58 88 118 88 H1082 Q1142 88 1160 58" stroke="rgba(0,0,0,.55)" stroke-width="2" transform="translate(0,1.5)"/>
     <path d="M40 58 Q58 88 118 88 H1082 Q1142 88 1160 58" stroke="rgba(255,255,255,.07)" stroke-width="1"/>
-    <path d="M462 104 H738 L770 166 H430 Z" stroke="rgba(0,0,0,.55)" stroke-width="2" transform="translate(0,1.5)"/>
-    <path d="M462 104 H738 L770 166 H430 Z" stroke="rgba(255,255,255,.06)" stroke-width="1"/>
     <path d="M30 400 C56 512 176 548 330 552" stroke="rgba(0,0,0,.55)" stroke-width="2" transform="translate(0,1.5)"/>
     <path d="M30 400 C56 512 176 548 330 552" stroke="rgba(255,255,255,.07)" stroke-width="1"/>
     <path d="M1170 400 C1144 512 1024 548 870 552" stroke="rgba(0,0,0,.55)" stroke-width="2" transform="translate(0,1.5)"/>
@@ -178,12 +188,12 @@ button{font:inherit;color:inherit}
   </g>
 </svg>
 <main id="stage" data-layout="pro" data-labels="letters">
-  <div class="cluster left">
+  <div id="clusterL" class="cluster left" data-drag="shL">
     <button class="key sh zl" type="button" data-bit="256" data-name="ZL"><span>ZL</span></button>
     <button class="key sh l" type="button" data-bit="64" data-name="L"><span class="lt">L</span></button>
     <button class="key sh mini" type="button" data-bit="16" data-name="LS"><span>L3</span></button>
   </div>
-  <div class="cluster right">
+  <div id="clusterR" class="cluster right" data-drag="shR">
     <button class="key sh mini" type="button" data-bit="32" data-name="RS"><span>R3</span></button>
     <button class="key sh r" type="button" data-bit="128" data-name="R"><span class="lt">R</span></button>
     <button class="key sh zr" type="button" data-bit="512" data-name="ZR"><span>ZR</span></button>
@@ -197,7 +207,12 @@ button{font:inherit;color:inherit}
     <button id="btnVib" class="cap on" type="button">震动</button>
     <button id="btnTune" class="cap" type="button">设置</button>
   </div>
-  <div class="inset">
+  <div id="editBar" class="hidden" role="region" aria-label="调整按键位置">
+    <span class="edit-tip">拖动虚线控件微调位置</span>
+    <button id="btnEditReset" class="cap" type="button">重置默认</button>
+    <button id="btnEditDone" class="cap on" type="button">完成</button>
+  </div>
+  <div id="sysGroup" class="inset" data-drag="sys">
     <button class="key sys" type="button" data-bit="2048" data-name="Minus"><span>−</span></button>
     <button class="key sys" type="button" data-bit="1024" data-name="Plus"><span>+</span></button>
   </div>
@@ -205,8 +220,9 @@ button{font:inherit;color:inherit}
     <span id="conn" class="conn">连接中…</span>
     <div id="banner" class="banner hidden"></div>
   </div>
-  <div class="stick-zone" id="stickL" aria-label="左摇杆"><div class="stick-ring"><div class="stick-well"></div></div><div class="stick-knob"></div></div>
-  <div class="dpad" id="dpad" aria-label="方向键">
+  <div id="stickLPad" class="stick-pad" aria-hidden="true"></div>
+  <div class="stick-zone" id="stickL" data-drag="stickL" aria-label="左摇杆"><div class="stick-ring"><div class="stick-well"></div></div><div class="stick-knob"></div></div>
+  <div class="dpad" id="dpad" data-drag="dpad" aria-label="方向键">
     <svg class="dpad-shape" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><rect x="32" y="3" width="36" height="94" rx="12"/><rect x="3" y="32" width="94" height="36" rx="12"/></svg>
     <div class="dpad-hub"></div>
     <button class="key d up" type="button" data-bit="8192" data-name="Up" tabindex="-1" aria-hidden="true"><span>▲</span></button>
@@ -214,8 +230,8 @@ button{font:inherit;color:inherit}
     <button class="key d right" type="button" data-bit="16384" data-name="Right" tabindex="-1" aria-hidden="true"><span>▶</span></button>
     <button class="key d down" type="button" data-bit="32768" data-name="Down" tabindex="-1" aria-hidden="true"><span>▼</span></button>
   </div>
-  <div class="stick-zone" id="stickR" aria-label="右摇杆"><div class="stick-ring"><div class="stick-well"></div></div><div class="stick-knob"></div></div>
-  <div class="faces" id="faces" aria-label="ABXY">
+  <div class="stick-zone" id="stickR" data-drag="stickR" aria-label="右摇杆"><div class="stick-ring"><div class="stick-well"></div></div><div class="stick-knob"></div></div>
+  <div class="faces" id="faces" data-drag="faces" aria-label="ABXY">
     <button class="key face pos-top" type="button" data-bit="4" data-name="X" data-pos="▲"><span class="lt">X</span></button>
     <button class="key face pos-right" type="button" data-bit="1" data-name="A" data-pos="▶"><span class="lt">A</span></button>
     <button class="key face pos-bottom" type="button" data-bit="2" data-name="B" data-pos="▼"><span class="lt">B</span></button>
@@ -228,8 +244,10 @@ button{font:inherit;color:inherit}
     <div class="row"><span>按键印字</span><div class="seg"><button id="labLetters" type="button">字母</button><button id="labPos" type="button">位置</button></div></div>
     <label class="row switch"><span>互换 A/B</span><input id="optSwapAB" type="checkbox"></label>
     <label class="row switch"><span>互换 X/Y</span><input id="optSwapXY" type="checkbox"></label>
+    <label class="row switch"><span>左摇杆跟随</span><input id="optStickFollow" type="checkbox"></label>
     <label class="slider">按键透明度 <span id="opVal">82%</span><input id="optOpacity" type="range" min="30" max="100" step="1" value="82"></label>
     <label class="slider">按键缩放 <span id="scVal">100%</span><input id="optScale" type="range" min="80" max="130" step="5" value="100"></label>
+    <div class="actions"><button id="btnEditPos" class="ghost" type="button">调整按键位置</button><button id="btnResetPos" class="ghost" type="button">恢复默认位置</button></div>
     <div class="actions"><button id="btnDisc" class="ghost danger" type="button">断开</button><button id="btnReconnect" class="ghost" type="button">重新连接</button></div>
   </div>
 </div>
@@ -249,6 +267,7 @@ button{font:inherit;color:inherit}
   var WS_PORT = __WS_PORT__;
   var SLOT_COLORS = ['#ff6b6b', '#ffa94d', '#ffd43b', '#69db7c', '#38d9a9', '#4dabf7', '#9775fa', '#f783ac'];
   var CFG_KEY = 'nx2apple.pad.cfg';
+  var POS_KEY = 'nx2apple.pad.pos';
   var NAME_KEY = 'nx2apple.pad.name';
   var $ = function (s) { return document.querySelector(s); };
   var stage = $('#stage');
@@ -259,9 +278,68 @@ button{font:inherit;color:inherit}
   var gate = $('#gate'), gateTitle = $('#gateTitle'), gateMsg = $('#gateMsg'), pinInput = $('#pinInput');
   var gateJoin = $('#gateJoin'), gateRetry = $('#gateRetry');
   var tune = $('#tune');
+  var editBar = $('#editBar');
+  var editing = false;
+
+  // ---- custom control positions (viewport % offsets, separated per layout) ----
+  var dragEls = document.querySelectorAll('[data-drag]');
+  var posStore = { pro: {}, joycon: {} };
+  try {
+    var savedPos = JSON.parse(localStorage.getItem(POS_KEY) || 'null');
+    if (savedPos && typeof savedPos === 'object') {
+      ['pro', 'joycon'].forEach(function (lk) {
+        if (savedPos[lk] && typeof savedPos[lk] === 'object') {
+          var src = savedPos[lk], dst = {};
+          Object.keys(src).forEach(function (k) {
+            var v = src[k];
+            if (v && typeof v.x === 'number' && typeof v.y === 'number' && isFinite(v.x) && isFinite(v.y)) {
+              dst[k] = { x: Math.max(-100, Math.min(100, v.x)), y: Math.max(-100, Math.min(100, v.y)) };
+            }
+          });
+          posStore[lk] = dst;
+        }
+      });
+    }
+  } catch (e) {}
+  function savePos() { try { localStorage.setItem(POS_KEY, JSON.stringify(posStore)); } catch (e) {} }
+  function layoutKey() { return cfg.layout === 'joycon' ? 'joycon' : 'pro'; }
+  function applyPos() {
+    var map = posStore[layoutKey()] || {};
+    for (var i = 0; i < dragEls.length; i++) {
+      var el = dragEls[i];
+      var key = el.getAttribute('data-drag');
+      var o = map[key];
+      el.style.setProperty('--ox', o ? (o.x + 'vw') : '0px');
+      el.style.setProperty('--oy', o ? (o.y + 'vh') : '0px');
+    }
+  }
+  function resetAllPos() {
+    posStore = { pro: {}, joycon: {} };
+    try { localStorage.removeItem(POS_KEY); } catch (e) {}
+    applyPos();
+  }
+  function setEditMode(on) {
+    var next = !!on;
+    if (next === editing) return;
+    if (next) {
+      releaseAll();
+      editing = true;
+      tune.classList.add('hidden');
+      stage.classList.add('editing');
+      editBar.classList.remove('hidden');
+      $('#btnEditPos').textContent = '退出位置调整';
+    } else {
+      editing = false;
+      stage.classList.remove('editing');
+      editBar.classList.add('hidden');
+      for (var i = 0; i < dragEls.length; i++) dragEls[i].classList.remove('dragging');
+      $('#btnEditPos').textContent = '调整按键位置';
+      savePos();
+    }
+  }
 
   // ---- settings (localStorage) ----
-  var cfg = { layout: 'pro', labels: 'letters', opacity: 0.82, scale: 1, vib: true, swapAB: false, swapXY: false };
+  var cfg = { layout: 'pro', labels: 'letters', opacity: 0.82, scale: 1, vib: true, swapAB: false, swapXY: false, stickFollow: true };
   try {
     var saved = JSON.parse(localStorage.getItem(CFG_KEY) || 'null');
     if (saved && typeof saved === 'object') {
@@ -272,6 +350,7 @@ button{font:inherit;color:inherit}
       if (typeof saved.vib === 'boolean') cfg.vib = saved.vib;
       if (typeof saved.swapAB === 'boolean') cfg.swapAB = saved.swapAB;
       if (typeof saved.swapXY === 'boolean') cfg.swapXY = saved.swapXY;
+      if (typeof saved.stickFollow === 'boolean') cfg.stickFollow = saved.stickFollow;
     }
   } catch (e) {}
   function saveCfg() { try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (e) {} }
@@ -291,21 +370,29 @@ button{font:inherit;color:inherit}
     $('#btnVib').classList.toggle('on', !!cfg.vib);
     $('#optSwapAB').checked = !!cfg.swapAB;
     $('#optSwapXY').checked = !!cfg.swapXY;
+    $('#optStickFollow').checked = !!cfg.stickFollow;
+    stage.classList.toggle('stick-follow', !!cfg.stickFollow);
     $('#labLetters').classList.toggle('on', cfg.labels !== 'positions');
     $('#labPos').classList.toggle('on', cfg.labels === 'positions');
     $('#optOpacity').value = String(Math.round(cfg.opacity * 100));
     $('#optScale').value = String(Math.round(cfg.scale * 100));
     $('#opVal').textContent = Math.round(cfg.opacity * 100) + '%';
     $('#scVal').textContent = Math.round(cfg.scale * 100) + '%';
+    applyPos();
   }
   $('#btnLayout').addEventListener('click', function () { cfg.layout = cfg.layout === 'joycon' ? 'pro' : 'joycon'; saveCfg(); applyCfg(); });
   $('#btnVib').addEventListener('click', function () { cfg.vib = !cfg.vib; saveCfg(); applyCfg(); if (cfg.vib) vibrate(14); });
   $('#btnTune').addEventListener('click', function () { tune.classList.toggle('hidden'); });
   $('#tuneClose').addEventListener('click', function () { tune.classList.add('hidden'); });
+  $('#btnEditPos').addEventListener('click', function () { setEditMode(!editing); });
+  $('#btnResetPos').addEventListener('click', function () { resetAllPos(); });
+  $('#btnEditDone').addEventListener('click', function () { setEditMode(false); });
+  $('#btnEditReset').addEventListener('click', function () { resetAllPos(); });
   $('#labLetters').addEventListener('click', function () { cfg.labels = 'letters'; saveCfg(); applyCfg(); });
   $('#labPos').addEventListener('click', function () { cfg.labels = 'positions'; saveCfg(); applyCfg(); });
   $('#optSwapAB').addEventListener('change', function () { cfg.swapAB = !!this.checked; saveCfg(); applyCfg(); recomputeButtons(); sendNow(); });
   $('#optSwapXY').addEventListener('change', function () { cfg.swapXY = !!this.checked; saveCfg(); applyCfg(); recomputeButtons(); sendNow(); });
+  $('#optStickFollow').addEventListener('change', function () { cfg.stickFollow = !!this.checked; saveCfg(); applyCfg(); });
   $('#optOpacity').addEventListener('input', function () { cfg.opacity = Math.max(0.3, Math.min(1, (parseInt(this.value, 10) || 82) / 100)); saveCfg(); applyCfg(); });
   $('#optScale').addEventListener('input', function () { cfg.scale = Math.max(0.8, Math.min(1.3, (parseInt(this.value, 10) || 100) / 100)); saveCfg(); applyCfg(); });
   function vibrate(ms) { if (!cfg.vib || !navigator.vibrate) return; try { navigator.vibrate(ms); } catch (e) {} }
@@ -349,6 +436,7 @@ button{font:inherit;color:inherit}
       if (el.closest && el.closest('#dpad')) return;   // the D-pad zone owns its pointers (slide between directions)
       var bit = parseInt(el.getAttribute('data-bit'), 10) || 0;
       el.addEventListener('pointerdown', function (e) {
+        if (editing) return;
         if (e.button !== undefined && e.button !== 0) return;
         e.preventDefault(); e.stopPropagation();
         blurActive();
@@ -401,6 +489,7 @@ button{font:inherit;color:inherit}
     sendNow();
   }
   dpad.addEventListener('pointerdown', function (e) {
+    if (editing) return;
     if (dpadPointer !== null) return;
     if (e.button !== undefined && e.button !== 0) return;
     e.preventDefault(); e.stopPropagation();
@@ -426,11 +515,16 @@ button{font:inherit;color:inherit}
   dpad.addEventListener('lostpointercapture', dpadEnd);
   dpad.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
-  // ---- sticks: floating origin, soft radial deadzone, +Y up on the wire ----
+  // ---- sticks: floating origin (+ Honor-of-Kings dynamic follow for left stick), soft radial deadzone, +Y up ----
   var stickResets = [];
-  function bindStick(zone, side) {
+  function bindStick(zone, side, hitPad) {
     var knob = zone.querySelector('.stick-knob');
     var activeId = null, originX = 0, originY = 0, radius = 1, offX = 0, offY = 0;
+    var followActive = false, homeCx = 0, homeCy = 0, minCx = 0, maxCx = 0, minCy = 0, maxCy = 0;
+    function setFollow(fx, fy) {
+      zone.style.setProperty('--fx', fx ? (fx.toFixed(1) + 'px') : '0px');
+      zone.style.setProperty('--fy', fy ? (fy.toFixed(1) + 'px') : '0px');
+    }
     function apply(nx, ny) {
       var dz = 0.14, mag = Math.sqrt(nx * nx + ny * ny), k = 0;
       if (mag > dz) k = (Math.min(mag, 1) - dz) / (1 - dz) / mag;
@@ -444,7 +538,18 @@ button{font:inherit;color:inherit}
     function move(e) {
       if (e.pointerId !== activeId) return;
       e.preventDefault();
-      var nx = (e.clientX - originX) / radius, ny = (e.clientY - originY) / radius;
+      var dx = e.clientX - originX, dy = e.clientY - originY;
+      var dist = Math.sqrt(dx * dx + dy * dy);
+      if (followActive && dist > radius) {
+        var nextOx = e.clientX - (dx / dist) * radius;
+        var nextOy = e.clientY - (dy / dist) * radius;
+        originX = Math.max(minCx, Math.min(maxCx, nextOx));
+        originY = Math.max(minCy, Math.min(maxCy, nextOy));
+        setFollow(originX - homeCx, originY - homeCy);
+        dx = e.clientX - originX;
+        dy = e.clientY - originY;
+      }
+      var nx = dx / radius, ny = dy / radius;
       var m = Math.sqrt(nx * nx + ny * ny);
       if (m > 1) { nx /= m; ny /= m; }
       apply(nx, ny);
@@ -452,42 +557,127 @@ button{font:inherit;color:inherit}
     function end(e) {
       if (e.pointerId !== activeId) return;
       activeId = null;
+      followActive = false;
       zone.classList.remove('on');
       knob.style.transform = '';
-      if (side === 'L') { state.lx = 0; state.ly = 0; } else { state.rx = 0; state.ry = 0; }
+      if (side === 'L') { setFollow(0, 0); state.lx = 0; state.ly = 0; } else { state.rx = 0; state.ry = 0; }
       queueSend();
     }
-    zone.addEventListener('pointerdown', function (e) {
+    function down(e) {
+      if (editing) return;
       if (activeId !== null) return;
       if (e.button !== undefined && e.button !== 0) return;
       e.preventDefault(); e.stopPropagation();
       blurActive();
       activeId = e.pointerId;
-      try { zone.setPointerCapture(e.pointerId); } catch (err) {}
+      var target = e.currentTarget || zone;
+      try { target.setPointerCapture(e.pointerId); } catch (err) {}
+      if (side === 'L' && cfg.stickFollow) {
+        setFollow(0, 0);
+        var rect = zone.getBoundingClientRect();
+        var sRect = stage.getBoundingClientRect();
+        var halfW = rect.width / 2, halfH = rect.height / 2;
+        homeCx = rect.left + halfW; homeCy = rect.top + halfH;
+        radius = rect.width * 0.36;
+        minCx = sRect.left + halfW + 4;
+        maxCx = Math.max(minCx, sRect.left + sRect.width * 0.48 - halfW);
+        minCy = sRect.top + 52 + halfH;
+        maxCy = Math.max(minCy, sRect.bottom - halfH - 4);
+        originX = Math.max(minCx, Math.min(maxCx, e.clientX));
+        originY = Math.max(minCy, Math.min(maxCy, e.clientY));
+        offX = 0; offY = 0;
+        followActive = true;
+        zone.classList.add('on');
+        setFollow(originX - homeCx, originY - homeCy);
+        move(e);
+        return;
+      }
+      followActive = false;
       zone.classList.add('on');
-      var rect = zone.getBoundingClientRect();
-      var cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
-      radius = rect.width * 0.34;
-      var lim = Math.max(0, rect.width / 2 - radius * 0.55);
+      var r = zone.getBoundingClientRect();
+      var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      radius = r.width * 0.34;
+      var lim = Math.max(0, r.width / 2 - radius * 0.55);
       var ox = e.clientX - cx, oy = e.clientY - cy, d = Math.sqrt(ox * ox + oy * oy);
       if (d > lim) { ox = ox * lim / d; oy = oy * lim / d; }
       originX = cx + ox; originY = cy + oy; offX = ox; offY = oy;
       move(e);
-    });
-    zone.addEventListener('pointermove', move);
-    zone.addEventListener('pointerup', end);
-    zone.addEventListener('pointercancel', end);
-    zone.addEventListener('lostpointercapture', end);
-    zone.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    }
+    var targets = hitPad ? [zone, hitPad] : [zone];
+    for (var ti = 0; ti < targets.length; ti++) {
+      targets[ti].addEventListener('pointerdown', down);
+      targets[ti].addEventListener('pointermove', move);
+      targets[ti].addEventListener('pointerup', end);
+      targets[ti].addEventListener('pointercancel', end);
+      targets[ti].addEventListener('lostpointercapture', end);
+      targets[ti].addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    }
     stickResets.push(function () {
       activeId = null;
+      followActive = false;
       zone.classList.remove('on');
       knob.style.transform = '';
-      if (side === 'L') { state.lx = 0; state.ly = 0; } else { state.rx = 0; state.ry = 0; }
+      if (side === 'L') { setFollow(0, 0); state.lx = 0; state.ly = 0; } else { state.rx = 0; state.ry = 0; }
     });
   }
-  bindStick($('#stickL'), 'L');
+  bindStick($('#stickL'), 'L', $('#stickLPad'));
   bindStick($('#stickR'), 'R');
+
+  // ---- drag-to-reposition controls in edit mode ----
+  for (var di = 0; di < dragEls.length; di++) {
+    (function (el) {
+      var key = el.getAttribute('data-drag');
+      var dragId = null, startX = 0, startY = 0, baseDx = 0, baseDy = 0, baseLeft = 0, baseTop = 0, boxW = 0, boxH = 0, stageRect = null;
+      el.addEventListener('pointerdown', function (e) {
+        if (!editing) return;
+        if (dragId !== null) return;
+        if (e.button !== undefined && e.button !== 0) return;
+        e.preventDefault(); e.stopPropagation();
+        blurActive();
+        dragId = e.pointerId;
+        try { el.setPointerCapture(e.pointerId); } catch (err) {}
+        el.classList.add('dragging');
+        stageRect = stage.getBoundingClientRect();
+        var rect = el.getBoundingClientRect();
+        boxW = rect.width; boxH = rect.height;
+        var cur = (posStore[layoutKey()] || {})[key];
+        baseDx = cur ? (cur.x / 100) * stageRect.width : 0;
+        baseDy = cur ? (cur.y / 100) * stageRect.height : 0;
+        baseLeft = rect.left - baseDx;
+        baseTop = rect.top - baseDy;
+        startX = e.clientX; startY = e.clientY;
+      });
+      el.addEventListener('pointermove', function (e) {
+        if (!editing || e.pointerId !== dragId || !stageRect) return;
+        e.preventDefault();
+        var pad = 6;
+        var rawDx = baseDx + (e.clientX - startX);
+        var rawDy = baseDy + (e.clientY - startY);
+        var minL = stageRect.left + pad, maxL = Math.max(minL, stageRect.right - pad - boxW);
+        var minT = stageRect.top + pad, maxT = Math.max(minT, stageRect.bottom - pad - boxH);
+        var clampedL = Math.max(minL, Math.min(maxL, baseLeft + rawDx));
+        var clampedT = Math.max(minT, Math.min(maxT, baseTop + rawDy));
+        var dx = clampedL - baseLeft, dy = clampedT - baseTop;
+        var oxPct = stageRect.width > 0 ? Math.round((dx / stageRect.width) * 10000) / 100 : 0;
+        var oyPct = stageRect.height > 0 ? Math.round((dy / stageRect.height) * 10000) / 100 : 0;
+        var lk = layoutKey();
+        if (!posStore[lk]) posStore[lk] = {};
+        posStore[lk][key] = { x: oxPct, y: oyPct };
+        el.style.setProperty('--ox', oxPct + 'vw');
+        el.style.setProperty('--oy', oyPct + 'vh');
+      });
+      function dragEnd(e) {
+        if (e.pointerId !== dragId) return;
+        dragId = null;
+        stageRect = null;
+        el.classList.remove('dragging');
+        savePos();
+      }
+      el.addEventListener('pointerup', dragEnd);
+      el.addEventListener('pointercancel', dragEnd);
+      el.addEventListener('lostpointercapture', dragEnd);
+    })(dragEls[di]);
+  }
 
   function releaseAll() {
     pointers.forEach(function (p) { if (p.el) p.el.classList.remove('on'); });
@@ -533,6 +723,7 @@ button{font:inherit;color:inherit}
     }
   }
   function sendState() {
+    if (editing) return;
     if (!ws || ws.readyState !== 1 || !joined) return;
     var msg = { type: 'state', buttons: state.buttons, lx: state.lx, ly: state.ly, rx: state.rx, ry: state.ry };
     if (rtt !== null) msg.rtt = rtt;
