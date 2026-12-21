@@ -218,10 +218,14 @@ public final class VirtualPadManager {
     private func publishJoinedPhonesToProxy() {
         guard currentInjectionState == .proxy else { return }
         published.removeAll()
+        let padMap = VirtualPadPadMap.current
         for client in clients {
             let values = client.state.dmValues()
-            published[client.slot] = VirtualPadPublished(buttons: values.buttons, lx: values.lx, ly: values.ly, rx: values.rx, ry: values.ry)
-            dm_shell_vpad_set(Int32(client.slot - 1), 1, values.buttons, values.lx, values.ly, values.rx, values.ry)
+            // The engine's pad_map_apply runs on the proxy rail only (DmGamepad.m pad_report); pre-invert DM_PAD_MAP so
+            // the game still gets the phone's own Switch A/B/X/Y, exactly as the direct rail and the library do.
+            let buttons = padMap.compensated(client.state.buttons).rawValue
+            published[client.slot] = VirtualPadPublished(buttons: buttons, lx: values.lx, ly: values.ly, rx: values.rx, ry: values.ry)
+            dm_shell_vpad_set(Int32(client.slot - 1), 1, buttons, values.lx, values.ly, values.rx, values.ry)
         }
     }
 
@@ -481,10 +485,13 @@ public final class VirtualPadManager {
             if assertMask { _ = dm_shell_pad_set_players(mergedMask()) }
             _ = dm_shell_pad_set_player(Int32(slot - 1), values.buttons, values.lx, values.ly, values.rx, values.ry)
         case .proxy:
-            let published = VirtualPadPublished(buttons: values.buttons, lx: values.lx, ly: values.ly, rx: values.rx, ry: values.ry)
+            // Pre-invert the engine's DM_PAD_MAP (DmGamepad.m pad_report applies it to every GCController, the proxy
+            // included) so the phone's Switch A/B/X/Y reach the game unchanged, like on the direct rail and in the library.
+            let buttons = VirtualPadPadMap.current.compensated(state.buttons).rawValue
+            let published = VirtualPadPublished(buttons: buttons, lx: values.lx, ly: values.ly, rx: values.rx, ry: values.ry)
             guard self.published[slot] != published else { return }
             self.published[slot] = published
-            dm_shell_vpad_set(Int32(slot - 1), 1, values.buttons, values.lx, values.ly, values.rx, values.ry)
+            dm_shell_vpad_set(Int32(slot - 1), 1, buttons, values.lx, values.ly, values.rx, values.ry)
         case .none, .unsupported:
             break
         }

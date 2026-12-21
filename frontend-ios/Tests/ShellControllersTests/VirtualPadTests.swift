@@ -260,6 +260,115 @@ final class VirtualPadTests: XCTestCase {
         XCTAssertEqual(many.events.count, 10)
         XCTAssertEqual(many.events.last, "30")
     }
+
+    // MARK: Engine DM_PAD_MAP compensation (proxy rail only)
+
+    func testPadMapParsesTheEngineSpec() {
+        XCTAssertTrue(VirtualPadPadMap(spec: nil).isIdentity)
+        XCTAssertTrue(VirtualPadPadMap(spec: "").isIdentity)
+        XCTAssertTrue(VirtualPadPadMap(spec: "  ").isIdentity)
+        XCTAssertTrue(VirtualPadPadMap(spec: "garbage,A=,=B,Bogus=A,A=Z").isIdentity, "malformed entries are skipped")
+        XCTAssertTrue(VirtualPadPadMap().isIdentity)
+        XCTAssertEqual(VirtualPadPadMap.names.count, 16)
+        let swap = VirtualPadPadMap(spec: "A=B,B=A")
+        XCTAssertFalse(swap.isIdentity)
+        XCTAssertTrue(swap.remapsFaceButtons)
+        XCTAssertEqual(swap.to[0], 1, "A goes to B")
+        XCTAssertEqual(swap.to[1], 0, "B goes to A")
+        XCTAssertEqual(swap.to[2], 2)
+        XCTAssertEqual(swap.to[3], 3)
+        let lower = VirtualPadPadMap(spec: " a = b , b = a ")
+        XCTAssertEqual(lower, swap, "names are case-insensitive and trimmed")
+        let dropped = VirtualPadPadMap(spec: "X=none")
+        XCTAssertEqual(dropped.to[2], -1)
+        XCTAssertTrue(dropped.remapsFaceButtons)
+        XCTAssertFalse(VirtualPadPadMap(spec: "L=R").remapsFaceButtons, "shoulder swaps are not face swaps")
+        XCTAssertEqual(VirtualPadPadMap.index(of: "zl"), 8)
+        XCTAssertEqual(VirtualPadPadMap.index(of: "PLUS"), 10)
+        XCTAssertNil(VirtualPadPadMap.index(of: "Start"))
+    }
+
+    func testPadMapCompensationCancelsShellSwapAB() {
+        let swapAB = VirtualPadPadMap(spec: "A=B,B=A")
+        // The shell's "Swap A and B" leaves DM_PAD_MAP=A=B,B=A; handing the proxy the inverse makes the engine's
+        // pad_map_apply deliver the phone's own Switch A/B, while X and Y stay untouched (the real-device symptom).
+        XCTAssertEqual(swapAB.compensated([.a]), [.b])
+        XCTAssertEqual(swapAB.compensated([.b]), [.a])
+        XCTAssertEqual(swapAB.compensated([.x]), [.x])
+        XCTAssertEqual(swapAB.compensated([.y]), [.y])
+        XCTAssertEqual(swapAB.compensated([.a, .x]), [.b, .x])
+        XCTAssertEqual(swapAB.compensated([.a, .b, .x, .y]), [.a, .b, .x, .y], "a full face press is its own inverse")
+        XCTAssertEqual(swapAB.compensated([.zl, .plus, .left]), [.zl, .plus, .left], "other buttons are not moved")
+        // Round trip: whatever the phone presses, the engine map turns the compensated mask back into it.
+        for mask in [VirtualPadButtons.a, .b, .x, .y, [.a, .b], [.a, .y], [.b, .x], [.a, .b, .x, .y], [.x, .zl, .down]] {
+            let sent = swapAB.compensated(mask)
+            var delivered: UInt64 = 0
+            for source in 0..<16 where sent.rawValue & (1 << UInt64(source)) != 0 {
+                if swapAB.to[source] >= 0 { delivered |= 1 << UInt64(swapAB.to[source]) }
+            }
+            XCTAssertEqual(delivered, mask.rawValue, "mask \(mask.rawValue) round-trips")
+        }
+        // Identity map is a no-op.
+        let identity = VirtualPadPadMap(spec: nil)
+        XCTAssertEqual(identity.compensated([.a, .b, .x, .y]), [.a, .b, .x, .y])
+    }
+
+    func testPadMapCompensationHandlesFullFaceSwapAndDroppedButtons() {
+        let full = VirtualPadPadMap(spec: "A=B,B=A,X=Y,Y=X")
+        XCTAssertEqual(full.compensated([.a]), [.b])
+        XCTAssertEqual(full.compensated([.b]), [.a])
+        XCTAssertEqual(full.compensated([.x]), [.y])
+        XCTAssertEqual(full.compensated([.y]), [.x])
+        XCTAssertEqual(full.compensated([.a, .x, .l]), [.b, .y, .l])
+        // A destination no source maps to can never reach the game: it is dropped rather than pressed wrongly.
+        let noX = VirtualPadPadMap(spec: "A=B,B=A,X=none")
+        XCTAssertEqual(noX.compensated([.a]), [.b])
+        XCTAssertEqual(noX.compensated([.x]), [], "X was dropped by the map")
+        XCTAssertEqual(noX.compensated([.x, .y]), [.y])
+        XCTAssertEqual(noX.source(for: 0), 1)
+        XCTAssertEqual(noX.source(for: 1), 0)
+        XCTAssertNil(noX.source(for: 2))
+        XCTAssertEqual(noX.source(for: 3), 3, "an untouched button maps to itself")
+        // A chain A=B,B=X has no identity source for A; the first source mapping to it is used.
+        let chain = VirtualPadPadMap(spec: "A=B,B=X")
+        XCTAssertEqual(chain.compensated([.a]), [.b], "B maps to X, so pressing B yields A after the engine map")
+    }
+
+    // MARK: Embedded phone page
+
+    func testPhonePageCarriesSwitchFaceBitsAndPersistentSwaps() {
+        let template = VirtualPadWebAssets.pageTemplate
+        // The page's face buttons keep the Switch diamond and the engine's bits: right A=1, bottom B=2, top X=4, left Y=8.
+        XCTAssertTrue(template.contains(#"data-bit="1" data-name="A""#))
+        XCTAssertTrue(template.contains(#"data-bit="2" data-name="B""#))
+        XCTAssertTrue(template.contains(#"data-bit="4" data-name="X""#))
+        XCTAssertTrue(template.contains(#"data-bit="8" data-name="Y""#))
+        XCTAssertTrue(template.contains("face pos-right"))
+        XCTAssertTrue(template.contains("face pos-bottom"))
+        XCTAssertTrue(template.contains("face pos-top"))
+        XCTAssertTrue(template.contains("face pos-left"))
+        // Settings drawer: the two swaps, off by default, persisted in localStorage and applied before sending.
+        XCTAssertTrue(template.contains("互换 A/B"))
+        XCTAssertTrue(template.contains("互换 X/Y"))
+        XCTAssertTrue(template.contains(#"id="optSwapAB""#))
+        XCTAssertTrue(template.contains(#"id="optSwapXY""#))
+        XCTAssertTrue(template.contains("swapAB: false, swapXY: false"))
+        XCTAssertTrue(template.contains("localStorage"))
+        XCTAssertTrue(template.contains("function mappedMask()"))
+        XCTAssertTrue(template.contains("state.buttons = mappedMask();"))
+        // New chassis markers used by the dark frosted handheld layout.
+        XCTAssertTrue(template.contains("stick-ring"))
+        XCTAssertTrue(template.contains(#"data-layout="pro""#))
+        XCTAssertTrue(template.contains("joycon"))
+        XCTAssertTrue(template.contains("setPointerCapture"), "multi-touch pointer handling is kept")
+        XCTAssertTrue(template.contains("WebSocket"), "offline page keeps the LAN socket")
+        // The port placeholder is replaced by page(webSocketPort:).
+        XCTAssertTrue(template.contains("__WS_PORT__"))
+        let page = VirtualPadWebAssets.page(webSocketPort: 8766)
+        XCTAssertTrue(page.contains("var WS_PORT = 8766"))
+        XCTAssertFalse(page.contains("__WS_PORT__"))
+        XCTAssertTrue(page.hasPrefix("<!DOCTYPE html>"))
+    }
 }
 
 /// Stands in for VGVirtualController (VirtualGCControllerProxy.m): an object that answers the marker selector only.
