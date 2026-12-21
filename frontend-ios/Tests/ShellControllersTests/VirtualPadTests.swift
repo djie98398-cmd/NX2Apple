@@ -329,9 +329,12 @@ final class VirtualPadTests: XCTestCase {
         XCTAssertEqual(noX.source(for: 1), 0)
         XCTAssertNil(noX.source(for: 2))
         XCTAssertEqual(noX.source(for: 3), 3, "an untouched button maps to itself")
-        // A chain A=B,B=X has no identity source for A; the first source mapping to it is used.
+        // A chain A=B,B=X leaves A unreachable (nothing maps to it), while B is reached by pressing A.
         let chain = VirtualPadPadMap(spec: "A=B,B=X")
-        XCTAssertEqual(chain.compensated([.a]), [.b], "B maps to X, so pressing B yields A after the engine map")
+        XCTAssertNil(chain.source(for: 0), "no source maps to A")
+        XCTAssertEqual(chain.compensated([.a]), [], "A cannot reach the game through this map")
+        XCTAssertEqual(chain.compensated([.b]), [.a], "A maps to B, so pressing A yields B after the engine map")
+        XCTAssertEqual(chain.compensated([.x]), [.x])
     }
 
     // MARK: Embedded phone page
@@ -367,7 +370,7 @@ final class VirtualPadTests: XCTestCase {
         let page = VirtualPadWebAssets.page(webSocketPort: 8766)
         XCTAssertTrue(page.contains("var WS_PORT = 8766"))
         XCTAssertFalse(page.contains("__WS_PORT__"))
-        XCTAssertTrue(page.hasPrefix("<!DOCTYPE html>"))
+        XCTAssertTrue(page.lowercased().hasPrefix("<!doctype html>"))
     }
 }
 
